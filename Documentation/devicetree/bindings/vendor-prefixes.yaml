@@ -1143,6 +1143,8 @@ patternProperties:
     deprecated: true
   "^mscc,.*":
     description: Microsemi Corporation
+  "^mindspeed,.*":
+    description: Mindspeed Technologies, Inc.
   "^msi,.*":
     description: Micro-Star International Co. Ltd.
   "^mstar,.*":
