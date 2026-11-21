@@ -52,6 +52,17 @@ config ARCH_MULTI_CPU_AUTO
 
 endmenu
 
+config ARCH_COMCERTO
+	bool "Mindspeed Comcerto 2000"
+	depends on ARCH_MULTI_V7
+	select ARM_GIC
+	select ARM_GLOBAL_TIMER
+	help
+	  Enable generic Device Tree boot support for Mindspeed Comcerto
+	  2000 systems, including the Synology DiskStation DS414j. This
+	  selects the Cortex-A9 interrupt controller and global timer
+	  drivers for initial boot on these systems.
+
 config ARCH_VIRT
 	bool "Dummy Virtual Machine"
 	depends on ARCH_MULTI_V7

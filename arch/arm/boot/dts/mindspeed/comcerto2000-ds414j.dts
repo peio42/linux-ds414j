@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+/dts-v1/;
+
+#include <dt-bindings/interrupt-controller/arm-gic.h>
+
+/ {
+	model = "Synology DiskStation DS414j";
+	compatible = "synology,ds414j", "mindspeed,comcerto2000";
+	#address-cells = <1>;
+	#size-cells = <1>;
+	interrupt-parent = <&gic>;
+
+	aliases {
+		serial0 = &uart1;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+		bootargs = "earlycon=uart8250,mmio32,0x96400000 console=ttyS0,115200n8 loglevel=8";
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		cpu@0 {
+			compatible = "arm,cortex-a9";
+			device_type = "cpu";
+			reg = <0>;
+		};
+	};
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x00000000 0x20000000>;
+	};
+
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		firmware@2c00000 {
+			reg = <0x02c00000 0x01400000>;
+			no-map;
+		};
+	};
+
+	dus_clk: clock-250000000 {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		/* The BSP derives DUS directly from AXI; Barebox reports 250 MHz. */
+		clock-frequency = <250000000>;
+	};
+
+	periph_clk: clock-300000000 {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		/* Initial rate from the observed counter and the BSP ARM/4 clock. */
+		clock-frequency = <300000000>;
+	};
+
+	gic: interrupt-controller@fff01000 {
+		compatible = "arm,cortex-a9-gic";
+		reg = <0xfff01000 0x1000>, <0xfff00100 0x100>;
+		interrupt-controller;
+		#interrupt-cells = <3>;
+		#address-cells = <0>;
+	};
+
+	timer@fff00200 {
+		compatible = "arm,cortex-a9-global-timer";
+		reg = <0xfff00200 0x20>;
+		interrupts = <GIC_PPI 11 (GIC_CPU_MASK_SIMPLE(1) | IRQ_TYPE_EDGE_RISING)>;
+		clocks = <&periph_clk>;
+	};
+
+	uart1: serial@96400000 {
+		compatible = "snps,dw-apb-uart";
+		reg = <0x96400000 0x100>;
+		interrupts = <GIC_SPI 27 IRQ_TYPE_LEVEL_HIGH>;
+		reg-shift = <2>;
+		reg-io-width = <4>;
+		/* Mux, gate and reset are already set for the Barebox console. */
+		clocks = <&dus_clk>;
+	};
+};
