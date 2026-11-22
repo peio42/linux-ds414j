@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/soc/mindspeed/synology,ds414j-pfe.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Synology DS414j Packet Forwarding Engine
+
+maintainers:
+  - Peio Petit <prpetit@gmail.com>
+
+description: |
+  The Comcerto 2000 PFE exposes an APB interface, IRAM and a 16 MiB
+  CBUS aperture. The listed CBUS regions describe the HIF and processing
+  engine control windows. GEM0 has a separate owner and is outside these
+  regions. The board reserves 20 MiB of DDR for MSP and PFE together, with
+  the PFE using the upper 12 MiB.
+
+properties:
+  compatible:
+    const: synology,ds414j-pfe
+
+  reg:
+    items:
+      - description: PFE APB window
+      - description: PFE IRAM
+      - description: SoC device identification register
+      - description: Host interface
+      - description: NoCopy host interface
+      - description: Traffic management unit control and status
+      - description: Classifier control and status
+      - description: Utility engine control and status
+
+  reg-names:
+    items:
+      - const: apb
+      - const: iram
+      - const: device-id
+      - const: hif
+      - const: hif-nocopy
+      - const: tmu
+      - const: class
+      - const: util
+
+  memory-region:
+    maxItems: 1
+    description: Static no-map reservation covering MSP and PFE DDR.
+
+  mindspeed,clk-rst:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: Clock and reset syscon exposing the boot firmware state.
+
+required:
+  - compatible
+  - reg
+  - reg-names
+  - memory-region
+  - mindspeed,clk-rst
+
+additionalProperties: false
+
+examples:
+  - |
+    pfe@90500000 {
+        compatible = "synology,ds414j-pfe";
+        reg = <0x90500000 0x10000>, <0x83000000 0x2000>,
+              <0x90470050 0x4>, <0x9c280000 0x54>, <0x9c350000 0x94>,
+              <0x9c310000 0x11c>, <0x9c320000 0x11c>, <0x9c360000 0x11c>;
+        reg-names = "apb", "iram", "device-id", "hif", "hif-nocopy",
+                    "tmu", "class", "util";
+        memory-region = <&pfe_msp>;
+        mindspeed,clk-rst = <&clkrst>;
+    };
