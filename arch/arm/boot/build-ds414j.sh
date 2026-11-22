@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 set -euo pipefail
 
-if (( $# != 2 )); then
-    echo "Usage: $0 BUILD_DIR BUSYBOX_INITRAMFS_DIR" >&2
+if (( $# < 2 || $# > 3 )) || [[ ${3:-pfe-a1} != pfe-a1 ]]; then
+    echo "Usage: $0 BUILD_DIR BUSYBOX_INITRAMFS_DIR [pfe-a1]" >&2
     exit 2
 fi
 
@@ -13,9 +13,16 @@ build_dir=$(realpath -- "$1")
 initramfs_dir=$(realpath -- "$2")
 manifest="$build_dir/initramfs.list"
 boot_dir="$build_dir/arch/arm/boot"
-dtb="$boot_dir/dts/mindspeed/comcerto2000-ds414j.dtb"
+dtb_name=comcerto2000-ds414j.dtb
 payload="$build_dir/ds414j-zImage-dtb"
 uimage="$build_dir/ds414j.uImage"
+image_name='Linux 7.3.5 DS414j'
+if [[ ${3:-} == pfe-a1 ]]; then
+    dtb_name=comcerto2000-ds414j-pfe-a1.dtb
+    uimage="$build_dir/ds414j-pfe-a1.uImage"
+    image_name='Linux 7.3.5 DS414j PFE A1'
+fi
+dtb="$boot_dir/dts/mindspeed/$dtb_name"
 
 # Reuse the manifest and files from the working Syno Rebirth initramfs.
 manifest_tmp=$(mktemp "$build_dir/initramfs.list.XXXXXX")
@@ -41,8 +48,12 @@ kmake=(make -C "$source_tree" O="$build_dir" ARCH=arm
 "${kmake[@]}" ds414j_defconfig
 "$source_tree/scripts/config" --file "$build_dir/.config" \
     --set-str INITRAMFS_SOURCE "$manifest"
+if [[ ${3:-} == pfe-a1 ]]; then
+    "$source_tree/scripts/config" --file "$build_dir/.config" \
+        --set-str LOCALVERSION "-ds414j-pfe-a1"
+fi
 "${kmake[@]}" olddefconfig
-"${kmake[@]}" -j"${JOBS:-$(nproc)}" zImage mindspeed/comcerto2000-ds414j.dtb
+"${kmake[@]}" -j"${JOBS:-$(nproc)}" zImage "mindspeed/$dtb_name"
 
 # Stage in the known 4 MiB DDR window at 0x10000000. Barebox copies the
 # payload to 0x06000000 so the decompressor runs within the first 128 MiB.
@@ -53,4 +64,4 @@ if (( $(stat -c %s -- "$payload") + 64 > 0x400000 )); then
 fi
 
 mkimage -A arm -O linux -T kernel -C none -a 0x06000000 -e 0x06000000 \
-    -n 'Linux 7.3.5 DS414j' -d "$payload" "$uimage"
+    -n "$image_name" -d "$payload" "$uimage"

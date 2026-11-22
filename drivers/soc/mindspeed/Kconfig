@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config COMCERTO_PFE_OBSERVE
+	bool "Comcerto 2000 PFE boot state diagnostics"
+	depends on ARCH_COMCERTO && OF_RESERVED_MEM
+	select MFD_SYSCON
+	help
+	  Report the inherited clock, reset, HIF DMA and processing engine
+	  state over the kernel console. The DS414j A1 board profile uses
+	  these diagnostics to characterize the hardware state at handoff
+	  from the boot loader. This driver only reads registers.

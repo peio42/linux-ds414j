@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+
+#include "comcerto2000-ds414j.dts"
+
+/ {
+	pfe@90500000 {
+		compatible = "synology,ds414j-pfe";
+		reg = <0x90500000 0x10000>,
+		      <0x83000000 0x2000>,
+		      <0x90470050 0x4>,
+		      <0x9c280000 0x54>,
+		      <0x9c350000 0x94>,
+		      <0x9c310000 0x11c>,
+		      <0x9c320000 0x11c>,
+		      <0x9c360000 0x11c>;
+		reg-names = "apb", "iram", "device-id", "hif", "hif-nocopy",
+			    "tmu", "class", "util";
+		memory-region = <&pfe_msp>;
+		mindspeed,clk-rst = <&clkrst>;
+	};
+};
+
+&gem0_mdio {
+	/* Clause 22 transactions write GEM0 MAN. Keep A1 read-only. */
+	status = "disabled";
+};

@@ -40,7 +40,7 @@
 		#size-cells = <1>;
 		ranges;
 
-		firmware@2c00000 {
+		pfe_msp: firmware@2c00000 {
 			reg = <0x02c00000 0x01400000>;
 			no-map;
 		};
@@ -90,7 +90,7 @@
 		reg = <0x904b0000 0x1000>;
 	};
 
-	mdio@9c200000 {
+	gem0_mdio: mdio@9c200000 {
 		compatible = "mindspeed,comcerto2000-gem-mdio";
 		reg = <0x9c200000 0x38>;
 		mindspeed,clk-rst = <&clkrst>;

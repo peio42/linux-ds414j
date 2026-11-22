@@ -22,6 +22,7 @@ obj-$(CONFIG_LITEX_SOC_CONTROLLER) += litex/
 obj-y				+= loongson/
 obj-y				+= mediatek/
 obj-y				+= microchip/
+obj-$(CONFIG_COMCERTO_PFE_OBSERVE) += mindspeed/
 obj-y				+= nuvoton/
 obj-y				+= pxa/
 obj-y				+= amlogic/
