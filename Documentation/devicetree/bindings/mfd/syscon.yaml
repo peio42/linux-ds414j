@@ -99,6 +99,7 @@ properties:
               - microchip,sama7d65-ddr3phy
               - microchip,sama7d65-sfrbu
               - microchip,sama7g5-ddr3phy
+              - mindspeed,comcerto2000-clk-rst
               - mscc,ocelot-cpu-syscon
               - mstar,msc313-pmsleep
               - nuvoton,ma35d1-sys

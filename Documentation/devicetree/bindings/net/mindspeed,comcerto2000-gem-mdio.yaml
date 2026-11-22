@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/net/mindspeed,comcerto2000-gem-mdio.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Mindspeed Comcerto 2000 GEM0 MDIO controller
+
+maintainers:
+  - Peio Petit <prpetit@gmail.com>
+
+description: |
+  The external Clause 22 bus is connected to the GEM0 management port
+  in the Packet Forwarding Engine. The PFE system and core must be
+  clocked and out of reset before accessing its registers.
+
+allOf:
+  - $ref: mdio.yaml#
+
+properties:
+  compatible:
+    const: mindspeed,comcerto2000-gem-mdio
+
+  reg:
+    maxItems: 1
+    description: GEM0 management register window
+
+  mindspeed,clk-rst:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: Clock and reset syscon used to check the PFE and GEM domains
+
+  "#address-cells":
+    const: 1
+
+  "#size-cells":
+    const: 0
+
+required:
+  - compatible
+  - reg
+  - mindspeed,clk-rst
+  - "#address-cells"
+  - "#size-cells"
+
+additionalProperties: false
+
+patternProperties:
+  "^ethernet-phy@[0-9a-f]+$":
+    $ref: ethernet-phy.yaml#
+
+examples:
+  - |
+    clkrst: syscon@904b0000 {
+        compatible = "mindspeed,comcerto2000-clk-rst", "syscon";
+        reg = <0x904b0000 0x1000>;
+    };
+
+    mdio@9c200000 {
+        compatible = "mindspeed,comcerto2000-gem-mdio";
+        reg = <0x9c200000 0x38>;
+        mindspeed,clk-rst = <&clkrst>;
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        ethernet-phy@1 {
+            compatible = "ethernet-phy-ieee802.3-c22";
+            reg = <1>;
+        };
+    };
