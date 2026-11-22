@@ -87,6 +87,18 @@ config MDIO_BCM_UNIMAC
 config MDIO_CAVIUM
 	tristate
 
+config MDIO_COMCERTO
+	tristate "Mindspeed Comcerto 2000 GEM0 MDIO bus"
+	depends on ARCH_COMCERTO || COMPILE_TEST
+	depends on OF_MDIO && HAS_IOMEM && MFD_SYSCON
+	help
+	  Support the Clause 22 management port in the Comcerto 2000 PFE
+	  GEM0. The bootloader must have left the PFE powered and out of
+	  reset. This driver exposes the MDIO bus to PHYLIB.
+
+	  To compile this driver as a module, choose M here. The module
+	  will be called mdio-comcerto.
+
 config MDIO_GPIO
 	tristate "GPIO lib-based bitbanged MDIO buses"
 	depends on MDIO_BITBANG

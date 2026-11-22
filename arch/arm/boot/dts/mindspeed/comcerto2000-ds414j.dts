@@ -84,4 +84,22 @@
 		/* Mux, gate and reset are already set for the Barebox console. */
 		clocks = <&dus_clk>;
 	};
+
+	clkrst: syscon@904b0000 {
+		compatible = "mindspeed,comcerto2000-clk-rst", "syscon";
+		reg = <0x904b0000 0x1000>;
+	};
+
+	mdio@9c200000 {
+		compatible = "mindspeed,comcerto2000-gem-mdio";
+		reg = <0x9c200000 0x38>;
+		mindspeed,clk-rst = <&clkrst>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		ethernet-phy@1 {
+			compatible = "ethernet-phy-ieee802.3-c22";
+			reg = <1>;
+		};
+	};
 };
