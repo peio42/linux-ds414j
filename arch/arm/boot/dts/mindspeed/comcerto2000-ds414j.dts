@@ -44,6 +44,12 @@
 			reg = <0x02c00000 0x01400000>;
 			no-map;
 		};
+
+		/* Keep the full Barebox CLASS table allocation out of Linux RAM. */
+		pfe-class@4000000 {
+			reg = <0x04000000 0x00400000>;
+			no-map;
+		};
 	};
 
 	dus_clk: clock-250000000 {
