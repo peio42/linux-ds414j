@@ -32,6 +32,18 @@ source_tree=$(cd -- "$(dirname -- "$0")/../../.." && pwd)
 mkdir -p -- "$1"
 build_dir=$(realpath -- "$1")
 initramfs_dir=$(realpath -- "$2")
+workspace=${DS414J_WORKSPACE:-}
+if [[ -n $workspace ]]; then
+    workspace=$(realpath -e -- "$workspace")
+elif [[ $source_tree == */sources/linux && -d ${source_tree%/sources/linux}/project ]]; then
+    workspace=${source_tree%/sources/linux}
+fi
+default_fw_dir="$source_tree/../barebox-ds414j/barebox-2011.06.0-qnap_ts_x31-gpl/fw"
+default_deb_cache="$build_dir/deb-cache"
+if [[ -n $workspace ]]; then
+    default_fw_dir="$workspace/sources/barebox-qnap/fw"
+    default_deb_cache="$workspace/downloads/packages/b4.7a"
+fi
 manifest="$build_dir/initramfs.list"
 dev_tools="$source_tree/tools/ds414j/b4.7a"
 staging_bytes=0x400000
@@ -156,7 +168,7 @@ for applet in "${applets[@]}"; do
     fi
 done
 if [[ $profile == pfe-b4.3 || $profile == pfe-b4.4 || $profile == pfe-b4.5a || $profile == pfe-b4.5b || $profile == pfe-b4.5b.1 || $profile == pfe-h1 || $profile == pfe-b4.6a || $profile == pfe-b4.6b || $profile == pfe-b4.6c || $profile == pfe-b4.7a || $profile == pfe-b4.7b || $profile == pfe-b4.7c || $profile == pfe-b4.7c.1 ]]; then
-    fw_dir=${DS414J_PFE_FW_DIR:-"$source_tree/../barebox-ds414j/barebox-2011.06.0-qnap_ts_x31-gpl/fw"}
+    fw_dir=${DS414J_PFE_FW_DIR:-"$default_fw_dir"}
     fw_dir=$(realpath -- "$fw_dir")
     fw_dest=/lib/firmware/mindspeed/ds414j/barebox-20140911
     for dir in /lib /lib/firmware /lib/firmware/mindspeed /lib/firmware/mindspeed/ds414j "$fw_dest"; do
@@ -176,7 +188,7 @@ if [[ $profile == pfe-b4.3 || $profile == pfe-b4.4 || $profile == pfe-b4.5a || $
 EOF
 fi
 if [[ $profile == pfe-b4.7a || $profile == pfe-b4.7b || $profile == pfe-b4.7c || $profile == pfe-b4.7c.1 ]]; then
-    python3 "$dev_tools/stage-userspace.py" "${DS414J_DEB_CACHE:-$build_dir/deb-cache}" \
+    python3 "$dev_tools/stage-userspace.py" "${DS414J_DEB_CACHE:-$default_deb_cache}" \
         "$build_dir" >> "$manifest_tmp"
     if [[ $profile == pfe-b4.7c || $profile == pfe-b4.7c.1 ]]; then
         printf 'file /usr/sbin/lab-dhcp-event %s/lab-dhcp-event 755 0 0\n' \
