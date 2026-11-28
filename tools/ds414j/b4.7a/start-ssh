@@ -1,0 +1,26 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+set -eu
+umask 077
+
+if [ ! -s /root/.ssh/authorized_keys ]; then
+	echo "SSH requires a public key in /root/.ssh/authorized_keys" >&2
+	exit 1
+fi
+if ! /usr/bin/ip -o -4 addr show dev eth0 | grep -Fq 'inet 192.0.2.1/24 '; then
+	echo "Run lab-net on the isolated segment before starting SSH" >&2
+	exit 1
+fi
+
+mkdir -p /run /dev/pts
+if ! grep -Fq ' /dev/pts devpts ' /proc/mounts; then
+	mount -t devpts devpts /dev/pts
+fi
+
+hostkey=/run/dropbear_ed25519_host_key
+if [ ! -s "$hostkey" ]; then
+	/usr/bin/dropbearkey -t ed25519 -f "$hostkey"
+fi
+/usr/bin/dropbearkey -y -f "$hostkey"
+exec /usr/sbin/dropbear -F -E -s -j -k -p 192.0.2.1:2222 \
+	-P /run/dropbear.pid -r "$hostkey"

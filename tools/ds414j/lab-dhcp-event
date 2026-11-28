@@ -1,0 +1,29 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+set -efu
+
+[ "${interface:-}" = eth0 ] || exit 1
+ipcmd=/usr/bin/ip
+state=/run/udhcpc-eth0.addr
+case "$1" in
+    deconfig|leasefail|nak)
+        if [ -s "$state" ]; then
+            "$ipcmd" -4 address del "$(cat "$state")" dev eth0 || :
+            rm -f "$state"
+        fi
+        "$ipcmd" -4 route flush dev eth0 proto dhcp
+        ;;
+    bound|renew)
+        address="$ip/${subnet:-32}"
+        "$ipcmd" -4 address replace "$address" dev eth0
+        if [ -s "$state" ] && [ "$(cat "$state")" != "$address" ]; then
+            "$ipcmd" -4 address del "$(cat "$state")" dev eth0 || :
+        fi
+        printf '%s\n' "$address" > "$state"
+        "$ipcmd" -4 route flush dev eth0 proto dhcp
+        for gateway in ${router:-}; do
+            "$ipcmd" -4 route replace default via "$gateway" dev eth0 proto dhcp metric 100
+            break
+        done
+        ;;
+esac
