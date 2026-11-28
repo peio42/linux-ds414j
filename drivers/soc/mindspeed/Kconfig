@@ -8,3 +8,116 @@ config COMCERTO_PFE_OBSERVE
 	  state over the kernel console. The DS414j A1 board profile uses
 	  these diagnostics to characterize the hardware state at handoff
 	  from the boot loader. This driver only reads registers.
+
+config COMCERTO_PFE_HOLD
+	bool "DS414j PFE diagnostics with SYS held in reset"
+	depends on COMCERTO_PFE_AXI_RESET_TEST && MFD_SYSCON
+	help
+	  Enable the optional RAM test device tree that claims the PFE CBUS
+	  aperture and reports its clock and reset controls from the SoC
+	  APB syscon. The driver requires the early SYS reset assertion and
+	  does not map the CBUS.
+
+config COMCERTO_PFE_B4_1
+	bool "DS414j PFE B4.1 SYS release test"
+	depends on COMCERTO_PFE_HOLD && OF_RESERVED_MEM
+	help
+	  Enable a separate RAM test device tree for the handoff from a
+	  quiesced Barebox PFE. Release the early SYS assertion and compare
+	  the resulting APB and CBUS registers with the DS414j B3 baseline.
+	  The PFE engines are left unconfigured.
+
+config COMCERTO_PFE_B4_2
+	bool "DS414j native PFE hardware initialization test"
+	depends on COMCERTO_PFE_AXI_RESET_TEST && OF_RESERVED_MEM && MFD_SYSCON
+	help
+	  Initialize the fixed PFE hardware resources after a quiesced
+	  Barebox handoff. Firmware, host DMA and MAC traffic remain off.
+
+config COMCERTO_PFE_B4_3
+	bool "DS414j PFE stopped-engine firmware loading test"
+	depends on COMCERTO_PFE_B4_2 && FW_LOADER=y
+	help
+	  Load and verify the DS414j Barebox PE firmware set from initramfs
+	  after hardware configuration. Leave the engines disabled.
+
+config COMCERTO_PFE_B4_4
+	bool "DS414j PFE Copy HIF preparation test"
+	depends on COMCERTO_PFE_B4_3 && HAS_DMA
+	help
+	  Allocate coherent Copy HIF rings and buffers and program the
+	  descriptor bases. Leave the DMA channels and packet engines off.
+
+config COMCERTO_PFE_B4_5A
+	bool "DS414j PFE isolated packet engine execution test"
+	depends on COMCERTO_PFE_B4_4
+	help
+	  Run the Barebox firmware on the CLASS, TMU and UTIL cores with
+	  both buffer pools enabled and the packet interfaces disabled.
+
+config COMCERTO_PFE_B4_5B
+	bool "DS414j PFE polled Copy HIF loopback test"
+	depends on COMCERTO_PFE_B4_5A && SYSFS && !NET
+	help
+	  Expose a one-shot Copy HIF DMA test via the board's GEM0 and
+	  RTL8211E PCS loopback. Keep host networking and HIF IRQs disabled.
+
+config COMCERTO_PFE_B4_5B_1
+	bool "DS414j PFE Copy loopback FCS and length diagnostics"
+	depends on COMCERTO_PFE_B4_5B
+	help
+	  Keep the FCS at GEM RX ingress and log the TX and RX DMA bytes
+	  and the RX sentinel beyond the reported length.
+
+config COMCERTO_PFE_B4_6A
+	bool "DS414j PFE Ethernet link qualification"
+	depends on COMCERTO_PFE_HANDOFF_H1 && COMCERTO_PFE_B4_5A
+	depends on NETDEVICES && ETHERNET && PHYLIB=y && OF_MDIO=y && REALTEK_PHY=y
+	help
+	  Register the GEM0 net_device and its Clause 22 PHY using the
+	  native PFE mapping. Keep all packet DMA and GEM RX/TX disabled.
+
+config COMCERTO_PFE_B4_6B
+	bool "DS414j PFE polled Ethernet datapath"
+	depends on COMCERTO_PFE_B4_6A
+	help
+	  Exchange Ethernet frames through Copy HIF using a bounded software
+	  poll. Keep HIF IRQs and NoCopy disabled. Ring reuse after an
+	  administrative stop requires a system reset.
+
+config COMCERTO_PFE_HIF_ACTIVE
+	def_bool COMCERTO_PFE_B4_5B || COMCERTO_PFE_B4_6B
+
+config COMCERTO_PFE_B4_6C
+	bool "DS414j PFE Copy HIF interrupts and NAPI"
+	depends on COMCERTO_PFE_B4_6B
+	help
+	  Use the Copy HIF packet interrupts and NAPI for Ethernet.
+	  The B4.6b build without this option uses periodic polling.
+
+config COMCERTO_PFE_B4_7A
+	bool "DS414j PFE TCP/UDP development measurements"
+	depends on COMCERTO_PFE_B4_6C
+	help
+	  Expose lightweight Copy HIF and NAPI measurements through ethtool.
+
+config COMCERTO_PFE_B4_7B
+	bool "DS414j PFE administrative reopen"
+	depends on COMCERTO_PFE_B4_7A
+	help
+	  Restart Copy HIF on retained rings after a verified administrative
+	  stop. A failed stop requires reset.
+
+config COMCERTO_PFE_B4_7C
+	bool "DS414j PFE standard Ethernet features"
+	depends on COMCERTO_PFE_B4_7B
+	help
+	  Enable standard MAC filtering and 10/100/1000 full-duplex link
+	  modes, with software VLAN support in the development profile.
+
+config COMCERTO_PFE_B4_7C_1
+	bool "DS414j PFE configurable PHY advertisement"
+	depends on COMCERTO_PFE_B4_7C
+	help
+	  Allow ethtool to restrict full-duplex PHY advertisement and keep
+	  the Linux carrier down until the GEM datapath is available.

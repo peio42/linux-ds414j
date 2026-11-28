@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+
+#include "comcerto2000-ds414j.dts"
+
+&gem0_mdio {
+	status = "disabled";
+};

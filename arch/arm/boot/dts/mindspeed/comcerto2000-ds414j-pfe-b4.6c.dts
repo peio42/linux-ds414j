@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+
+#include "comcerto2000-ds414j-pfe-b4.6a.dts"
+
+&pfe {
+	compatible = "synology,ds414j-pfe-b4.6c";
+	interrupts = <GIC_SPI 4 IRQ_TYPE_LEVEL_HIGH>;
+	interrupt-names = "hif";
+};

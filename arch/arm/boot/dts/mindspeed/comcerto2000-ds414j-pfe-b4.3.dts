@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+
+#include "comcerto2000-ds414j-pfe-b4.2.dts"
+
+&pfe {
+	compatible = "synology,ds414j-pfe-b4.3";
+};

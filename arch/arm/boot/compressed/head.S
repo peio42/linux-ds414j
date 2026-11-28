@@ -256,6 +256,79 @@ not_angel:
 		 * by the linker here, but it should preserve r7, r8, and r9.
 		 */
 
+#ifdef CONFIG_COMCERTO_PFE_HANDOFF_H1
+		/* Scoped to the Synology A1 bootm entry, before enabling caches. */
+		movw	r0, #1094
+		cmp	r7, r0
+		bne	.Lh1_bad_entry
+		adr	r0, start
+		cmp	r0, #0x06000000
+		bne	.Lh1_bad_entry
+		mrs	r0, cpsr
+		tst	r0, #0x200		@ require little-endian data accesses
+		bne	.Lh1_bad_entry
+		mrc	p15, 0, r0, c1, c0, 0
+		tst	r0, #5			@ require MMU and D-cache off
+		bne	.Lh1_bad_entry
+		mrc	p15, 0, r0, c0, c0, 0
+		ubfx	r0, r0, #4, #12
+		movw	r1, #0xc09		@ Cortex-A9
+		cmp	r0, r1
+		bne	.Lh1_bad_entry
+		mrc	p15, 0, r0, c0, c0, 5
+		tst	r0, #0xff		@ boot CPU
+		bne	.Lh1_bad_entry
+
+		/* The bootm payload contains the scratch stack. No GOT fixups yet. */
+		mov	r12, sp
+		adr	r0, .Lh1_stack_offset
+		ldr	sp, [r0]
+		add	sp, sp, r0
+		push	{r12, lr}
+		adr	r0, .Lh1_fdt_offset
+		ldr	r1, [r0]
+		add	r0, r0, r1
+#ifdef CONFIG_COMCERTO_PFE_H2_2C
+		adr	r2, .Lh2c_log_offset
+		ldr	r1, [r2]
+		add	r1, r1, r2
+#endif
+		bl	ds414j_h1
+#ifdef CONFIG_COMCERTO_PFE_H2_DIAG
+		/* A diagnostic must never enter the decompressor. */
+		b	.Lh1_bad_entry
+#else
+		pop	{r12, lr}
+		mov	sp, r12
+		b	.Lh1_resume
+#endif
+.Lh1_bad_entry:
+		/* No trustworthy physical I/O until the entry checks pass. */
+		b	.Lh1_bad_entry
+		.align	2
+.Lh1_stack_offset:
+		.word	ds414j_h1_stack_top - .Lh1_stack_offset
+.Lh1_fdt_offset:
+		.word	_edata - .Lh1_fdt_offset
+#ifdef CONFIG_COMCERTO_PFE_H2_2C
+#include "ds414j-h2c.h"
+.Lh2c_log_offset:
+		.word	ds414j_h2c_log - .Lh2c_log_offset
+		.pushsection ".text.ds414j_h2c_log", "ax"
+		.align	3
+ds414j_h2c_log:
+		.space	H2C_MAX_CREDITS * H2C_ENTRY_BYTES
+		.popsection
+#endif
+		.pushsection ".text.ds414j_h1_stack", "ax"
+		.align	3
+ds414j_h1_stack:
+		.space	4096
+ds414j_h1_stack_top:
+		.popsection
+.Lh1_resume:
+#endif
+
 		.text
 
 #ifdef CONFIG_AUTO_ZRELADDR

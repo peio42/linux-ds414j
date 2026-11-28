@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/soc/mindspeed/synology,ds414j-pfe-hold.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Synology DS414j Packet Forwarding Engine RAM test profiles
+
+maintainers:
+  - Peio Petit <prpetit@gmail.com>
+
+description: |
+  RAM test profiles for the Comcerto 2000 PFE. Both assert SYS reset in
+  early boot and retain the inherited DDR as no-map reserved memory.
+  The hold profile leaves SYS asserted. The B4.1 profile releases SYS
+  and inspects CBUS after a quiesced bootloader handoff.
+
+properties:
+  compatible:
+    enum:
+      - synology,ds414j-pfe-hold
+      - synology,ds414j-pfe-b4.1
+
+  reg:
+    maxItems: 1
+    description: PFE CBUS aperture.
+
+  memory-region:
+    items:
+      - description: MSP and PFE DDR reservation.
+      - description: CLASS table DDR reservation.
+
+  mindspeed,clk-rst:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: SoC APB clock and reset syscon.
+
+required:
+  - compatible
+  - reg
+  - memory-region
+  - mindspeed,clk-rst
+
+additionalProperties: false

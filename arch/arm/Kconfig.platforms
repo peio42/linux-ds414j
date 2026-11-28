@@ -63,6 +63,60 @@ config ARCH_COMCERTO
 	  selects the Cortex-A9 interrupt controller and global timer
 	  drivers for initial boot on these systems.
 
+config COMCERTO_PFE_AXI_RESET_TEST
+	bool "DS414j PFE AXI reset qualification"
+	depends on ARCH_COMCERTO && OF_EARLY_FLATTREE && SYSFS && PRINTK
+	depends on DEBUG_FS
+	depends on !COMCERTO_PFE_OBSERVE && MDIO_COMCERTO = n
+	help
+	  Build the DS414j RAM test with read-only reset status and a debugfs
+	  snapshot of the inherited HIF Copy RX descriptors and buffers.
+	  Assert the PFE AXI reset only when the DS414j device tree selects
+	  the test in /chosen. The HOLD profile keeps it asserted for the
+	  entire boot. The optional B4.1 profile can release it at probe.
+	  Leave this disabled for normal DS414j boots.
+
+config COMCERTO_PFE_HANDOFF_H1
+	bool "DS414j PFE handoff before zImage decompression"
+	depends on COMCERTO_PFE_AXI_RESET_TEST && ARM_APPENDED_DTB
+	depends on !THUMB2_KERNEL && !CPU_BIG_ENDIAN && !EFI_STUB && !ZBOOT_ROM
+	help
+	  Build the DS414j A1 RAM qualification image with a pre-decompression
+	  stop sequence for the known Barebox PFE profile. Hold PFE SYS reset
+	  after verified stop and leave release to the native driver.
+
+choice
+	prompt "DS414j pre-decompression handoff mode"
+	depends on COMCERTO_PFE_HANDOFF_H1
+	default COMCERTO_PFE_H1_NORMAL
+	help
+	  Select an H1-compatible handoff or a RAM-only Copy RX diagnostic.
+	  The diagnostic modes park before SYS reset and Linux decompression.
+
+config COMCERTO_PFE_H1_NORMAL
+	bool "Normal H1 handoff"
+
+config COMCERTO_PFE_H2_3
+	bool "H2.3 handoff with bounded Copy RX drainage"
+	depends on COMCERTO_PFE_B4_7C_1
+
+config COMCERTO_PFE_H2_2B_CONTROL
+	bool "Observe the closed RX plateau"
+
+config COMCERTO_PFE_H2_2B_CREDIT
+	bool "Return one Copy RX credit at the hardware cursor"
+
+config COMCERTO_PFE_H2_2C
+	bool "Drain the inherited Copy RX ring"
+
+endchoice
+
+config COMCERTO_PFE_H2_2B
+	def_bool COMCERTO_PFE_H2_2B_CONTROL || COMCERTO_PFE_H2_2B_CREDIT
+
+config COMCERTO_PFE_H2_DIAG
+	def_bool COMCERTO_PFE_H2_2B || COMCERTO_PFE_H2_2C
+
 config ARCH_VIRT
 	bool "Dummy Virtual Machine"
 	depends on ARCH_MULTI_V7

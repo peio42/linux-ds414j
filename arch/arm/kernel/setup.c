@@ -16,10 +16,14 @@
 #include <linux/seq_file.h>
 #include <linux/screen_info.h>
 #include <linux/init.h>
+#include <linux/io.h>
 #include <linux/kexec.h>
+#include <linux/kobject.h>
 #include <linux/libfdt.h>
 #include <linux/of.h>
 #include <linux/of_fdt.h>
+#include <linux/panic.h>
+#include <linux/sysfs.h>
 #include <linux/cpu.h>
 #include <linux/interrupt.h>
 #include <linux/smp.h>
@@ -62,6 +66,7 @@
 #include <asm/kasan.h>
 
 #include "atags.h"
+#include "ds414j-hif-rx.h"
 
 
 #if defined(CONFIG_FPE_NWFPE) || defined(CONFIG_FPE_FASTFPE)
@@ -1093,6 +1098,107 @@ static struct notifier_block arm_restart_nb = {
 	.priority = 128,
 };
 
+#ifdef CONFIG_COMCERTO_PFE_AXI_RESET_TEST
+#define DS414J_AXI_RESET_1	0x904b0054
+#define DS414J_PFE_SYS_RESET	BIT(3)
+
+static bool ds414j_reset_status __initdata;
+
+static void __init ds414j_pfe_axi_reset_early(void)
+{
+	unsigned long root = of_get_flat_dt_root();
+	void __iomem *reg;
+	u32 before, after;
+	int chosen;
+
+	if (!initial_boot_params ||
+	    !of_flat_dt_is_compatible(root, "synology,ds414j")) {
+		if (IS_ENABLED(CONFIG_COMCERTO_PFE_HANDOFF_H1))
+			panic("DS414j H1: DS414j device tree required");
+		return;
+	}
+
+	ds414j_reset_status = true;
+	ds414j_hif_rx_validate();
+	chosen = of_get_flat_dt_subnode_by_name(root, "chosen");
+	if (chosen < 0 ||
+	    !of_get_flat_dt_prop(chosen, "synology,pfe-axi-reset-test", NULL)) {
+		if (IS_ENABLED(CONFIG_COMCERTO_PFE_HANDOFF_H1))
+			panic("DS414j H1: reset handoff DT selection missing");
+		pr_info("DS414j PFE AXI reset: control boot, no reset write\n");
+		return;
+	}
+
+	if (IS_ENABLED(CONFIG_COMCERTO_PFE_HANDOFF_H1) !=
+	    !!of_get_flat_dt_prop(chosen, "synology,pfe-boot-handoff-h1", NULL))
+		panic("DS414j H1: DT and kernel handoff profiles differ");
+
+	reg = early_ioremap(DS414J_AXI_RESET_1, sizeof(before));
+	if (!reg)
+		panic("DS414j PFE AXI reset: cannot map AXI_RESET_1");
+
+	pr_info("DS414j PFE AXI reset: reading AXI_RESET_1\n");
+	before = readl(reg);
+	if (before == U32_MAX) {
+		early_iounmap(reg, sizeof(before));
+		panic("DS414j PFE AXI reset: invalid value %#010x", before);
+	}
+
+	if (IS_ENABLED(CONFIG_COMCERTO_PFE_HANDOFF_H1)) {
+		early_iounmap(reg, sizeof(before));
+		if (before != DS414J_PFE_SYS_RESET)
+			panic("DS414j H1: pre-decompression SYS reset missing (%#010x)", before);
+		pr_info("DS414j H1: pre-decompression SYS reset verified at %#010x\n",
+			before);
+		return;
+	}
+
+	pr_info("DS414j PFE AXI reset: before=%#010x%s\n", before,
+		before & DS414J_PFE_SYS_RESET ? " (already asserted)" : "");
+	if (!(before & DS414J_PFE_SYS_RESET)) {
+		writel(before | DS414J_PFE_SYS_RESET, reg);
+		/* Order the CPU's reset write before its APB readback. */
+		dsb(sy);
+	}
+	after = readl(reg);
+	early_iounmap(reg, sizeof(before));
+
+	if (after == U32_MAX || after != (before | DS414J_PFE_SYS_RESET))
+		panic("DS414j PFE AXI reset: readback mismatch before=%#010x after=%#010x",
+		      before, after);
+	pr_info("DS414j PFE AXI reset: after=%#010x, held asserted\n", after);
+}
+
+static ssize_t ds414j_axi_reset_1_show(struct kobject *kobj,
+				     struct kobj_attribute *attr, char *buf)
+{
+	void __iomem *reg;
+	u32 val;
+
+	reg = ioremap(DS414J_AXI_RESET_1, sizeof(val));
+	if (!reg)
+		return -ENOMEM;
+	val = readl(reg);
+	iounmap(reg);
+
+	return val == U32_MAX ? -EIO : sysfs_emit(buf, "%#010x\n", val);
+}
+
+static struct kobj_attribute ds414j_axi_reset_1_attr =
+	__ATTR_RO(ds414j_axi_reset_1);
+
+static int __init ds414j_pfe_axi_reset_status_init(void)
+{
+	if (!ds414j_reset_status)
+		return 0;
+	if (!firmware_kobj)
+		return -ENODEV;
+
+	return sysfs_create_file(firmware_kobj, &ds414j_axi_reset_1_attr.attr);
+}
+late_initcall(ds414j_pfe_axi_reset_status_init);
+#endif
+
 void __init setup_arch(char **cmdline_p)
 {
 	const struct machine_desc *mdesc = NULL;
@@ -1149,6 +1255,9 @@ void __init setup_arch(char **cmdline_p)
 	 */
 	adjust_lowmem_bounds();
 	arm_memblock_init(mdesc);
+#ifdef CONFIG_COMCERTO_PFE_AXI_RESET_TEST
+	ds414j_pfe_axi_reset_early();
+#endif
 	/* Memory may have been removed so recalculate the bounds. */
 	adjust_lowmem_bounds();
 
