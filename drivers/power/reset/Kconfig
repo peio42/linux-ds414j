@@ -237,6 +237,13 @@ config POWER_RESET_ST
 	help
 	  Reset support for STMicroelectronics boards.
 
+config POWER_RESET_SYNOLOGY_DS414J
+	bool "Synology DS414j restart driver"
+	depends on ARCH_COMCERTO
+	help
+	  Restart the Synology DS414j by sending the board controller's
+	  reboot command over its dedicated UART.
+
 config POWER_RESET_TH1520_AON
 	tristate "T-Head TH1520 AON firmware poweroff and reset driver"
 	depends on TH1520_PM_DOMAINS

@@ -96,6 +96,11 @@
 		reg = <0x904b0000 0x1000>;
 	};
 
+	reboot@96300000 {
+		compatible = "synology,ds414j-uart-reboot";
+		reg = <0x96300000 0x100>;
+	};
+
 	gem0_mdio: mdio@9c200000 {
 		compatible = "mindspeed,comcerto2000-gem-mdio";
 		reg = <0x9c200000 0x38>;

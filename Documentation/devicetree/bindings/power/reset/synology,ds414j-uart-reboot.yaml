@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/power/reset/synology,ds414j-uart-reboot.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Synology DS414j UART restart controller
+
+maintainers:
+  - Sebastian Reichel <sre@kernel.org>
+
+description:
+  The board controller accepts a restart command over the dedicated
+  Comcerto 2000 UART0. The bootloader configures the UART clock, pin mux
+  and baud rate for this link. The UART registers are accessed as 32-bit
+  words with a stride of four bytes.
+
+properties:
+  compatible:
+    const: synology,ds414j-uart-reboot
+
+  reg:
+    maxItems: 1
+    description: Register range of the dedicated UART.
+
+required:
+  - compatible
+  - reg
+
+additionalProperties: false
