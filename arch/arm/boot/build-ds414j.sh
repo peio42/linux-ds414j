@@ -3,6 +3,12 @@
 set -euo pipefail
 
 profile=${3:-}
+h23=false
+if [[ $# == 2 && $2 == pfe-h2.3 ]]; then
+    h23=true
+    # H2.3 changes the pre-decompression hook, with the B4.7c.1 payload profile.
+    profile=pfe-b4.7c.1
+fi
 if (( $# < 2 || $# > 3 )) ||
     [[ -n $profile && $profile != pfe-a1 && $profile != pfe-axi-reset-test &&
        $profile != pfe-b4.1 && $profile != pfe-b4.2 && $profile != pfe-b4.3 && $profile != pfe-b4.4 &&
@@ -12,6 +18,7 @@ if (( $# < 2 || $# > 3 )) ||
        $profile != pfe-b4.6c && $profile != pfe-b4.7a &&
        $profile != pfe-b4.7b && $profile != pfe-b4.7c && $profile != pfe-b4.7c.1 && $profile != reboot-hold ]]; then
     echo "Usage: $0 BUILD_DIR BUSYBOX_INITRAMFS_DIR [pfe-a1|pfe-axi-reset-test|pfe-b4.1|pfe-b4.2|pfe-b4.3|pfe-b4.4|pfe-b4.5a|pfe-b4.5b|pfe-b4.5b.1|pfe-h1|pfe-b4.6a|pfe-b4.6b|pfe-b4.6c|pfe-b4.7a|pfe-b4.7b|pfe-b4.7c|pfe-b4.7c.1|reboot-hold]" >&2
+    echo "       $0 BUILD_DIR pfe-h2.3" >&2
     exit 2
 fi
 
@@ -31,7 +38,6 @@ fi
 source_tree=$(cd -- "$(dirname -- "$0")/../../.." && pwd)
 mkdir -p -- "$1"
 build_dir=$(realpath -- "$1")
-initramfs_dir=$(realpath -- "$2")
 workspace=${DS414J_WORKSPACE:-}
 if [[ -n $workspace ]]; then
     workspace=$(realpath -e -- "$workspace")
@@ -43,6 +49,27 @@ default_deb_cache="$build_dir/deb-cache"
 if [[ -n $workspace ]]; then
     default_fw_dir="$workspace/sources/barebox-qnap/fw"
     default_deb_cache="$workspace/downloads/packages/b4.7a"
+fi
+if $h23; then
+    initramfs_dir="$source_tree/tools/ds414j/initramfs"
+    busybox=${DS414J_BUSYBOX:-"${workspace:?Set DS414J_WORKSPACE or DS414J_BUSYBOX}/downloads/inputs/busybox-arm-linux-gnueabi"}
+    busybox=$(realpath -e -- "$busybox")
+    if ! printf '%s  %s\n' \
+        403e64f5267f1eb4ed576f337da49e990d887d513d188833c91dcdf412acb94f \
+        "$busybox" | sha256sum -c --status; then
+        echo "Unexpected H2.3 BusyBox: $busybox" >&2
+        exit 1
+    fi
+
+    # Fix build metadata independently of the workstation and build time.
+    export LC_ALL=C TZ=UTC DS414J_DEB_OFFLINE=1
+    export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-1795824000}"
+    export KBUILD_BUILD_TIMESTAMP
+    KBUILD_BUILD_TIMESTAMP=$(date -u --date="@$SOURCE_DATE_EPOCH" '+%Y-%m-%d %H:%M:%S UTC')
+    export KBUILD_BUILD_USER=ds414j KBUILD_BUILD_HOST=build KBUILD_BUILD_VERSION=1
+else
+    initramfs_dir=$(realpath -- "$2")
+    busybox="$initramfs_dir/bin/busybox"
 fi
 manifest="$build_dir/initramfs.list"
 dev_tools="$source_tree/tools/ds414j/b4.7a"
@@ -122,6 +149,10 @@ pfe-b4.7a|pfe-b4.7b|pfe-b4.7c|pfe-b4.7c.1)
     image_stem=ds414j-$profile
     image_name="Linux DS414j PFE B${profile#pfe-b}"
     staging_bytes=0x1000000
+    if $h23; then
+        image_stem=ds414j-pfe-h2.3
+        image_name='Linux DS414j PFE H2.3'
+    fi
     if [[ -n $mac || -n ${DS414J_SSH_PUBKEY:-} ]]; then
         image_stem+=-local
         image_name+=' local'
@@ -142,13 +173,12 @@ elif [[ $profile == pfe-b4.1 ]]; then
     dtb_targets+=("mindspeed/$hold_dtb")
 fi
 
-# Reuse the manifest and files from the working Syno Rebirth initramfs.
+# Assemble the initramfs from the source manifest and its individual inputs.
 manifest_tmp=$(mktemp "$build_dir/initramfs.list.XXXXXX")
 trap 'rm -f -- "$manifest_tmp"' EXIT
-awk -v initramfs_dir="$initramfs_dir" '
-    $1 == "file" && ($2 == "/init" || $2 == "/bin/busybox") {
-        $3 = initramfs_dir $2
-    }
+awk -v initramfs_dir="$initramfs_dir" -v busybox="$busybox" '
+    $1 == "file" && $2 == "/init" { $3 = initramfs_dir $2 }
+    $1 == "file" && $2 == "/bin/busybox" { $3 = busybox }
     { print }
 ' "$initramfs_dir/initramfs.list" > "$manifest_tmp"
 
@@ -279,7 +309,15 @@ elif [[ $profile == pfe-b4.3 || $profile == pfe-b4.4 || $profile == pfe-b4.5a ||
         "$source_tree/scripts/config" --file "$build_dir/.config" --enable COMCERTO_PFE_HANDOFF_H1
     fi
 fi
+if $h23; then
+    "$source_tree/scripts/config" --file "$build_dir/.config" \
+        --enable COMCERTO_PFE_H2_3
+fi
 "${kmake[@]}" olddefconfig
+if $h23 && ! grep -qx 'CONFIG_COMCERTO_PFE_H2_3=y' "$build_dir/.config"; then
+    echo "Cannot enable the DS414j H2.3 handover." >&2
+    exit 1
+fi
 if ! grep -qx 'CONFIG_POWER_RESET_SYNOLOGY_DS414J=y' "$build_dir/.config"; then
     echo "Cannot enable the DS414j restart driver." >&2
     exit 1

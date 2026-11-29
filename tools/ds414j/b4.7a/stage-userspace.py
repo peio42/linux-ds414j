@@ -37,6 +37,8 @@ def unpack_packages(cache, unpacked):
         package, version, digest, relative = line.split()
         archive = cache / Path(relative).name
         if not archive.exists():
+            if os.environ.get("DS414J_DEB_OFFLINE") == "1":
+                raise ValueError(f"missing locked package: {archive}")
             with tempfile.NamedTemporaryFile(dir=cache) as download:
                 subprocess.run(("curl", "-fsSL", "--retry", "2", "--max-time", "90",
                                 "-o", download.name, f"{mirror.rstrip('/')}/{relative}"),
