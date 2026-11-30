@@ -111,6 +111,13 @@ config COMCERTO_PFE_H2_2C
 
 endchoice
 
+config COMCERTO_DS414J_SMP2B
+	bool "Observe DS414j CPU0 and fabric during the H2.3 boot"
+	depends on COMCERTO_PFE_H2_3 && !SMP
+	help
+	  Sample selected registers and low DDR on the DS414j boot path
+	  before and after the H2.3 handoff, and again in a late initcall.
+
 config COMCERTO_PFE_H2_2B
 	def_bool COMCERTO_PFE_H2_2B_CONTROL || COMCERTO_PFE_H2_2B_CREDIT
 

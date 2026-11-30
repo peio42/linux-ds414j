@@ -4,7 +4,11 @@ set -euo pipefail
 
 profile=${3:-}
 h23=false
-if [[ $# == 2 && $2 == pfe-h2.3 ]]; then
+smp2b=false
+if [[ $# == 2 && $2 == smp2b-observe ]]; then
+    smp2b=true
+fi
+if [[ $# == 2 && ($2 == pfe-h2.3 || $2 == smp2b-observe) ]]; then
     h23=true
     # H2.3 changes the pre-decompression hook, with the B4.7c.1 payload profile.
     profile=pfe-b4.7c.1
@@ -18,7 +22,7 @@ if (( $# < 2 || $# > 3 )) ||
        $profile != pfe-b4.6c && $profile != pfe-b4.7a &&
        $profile != pfe-b4.7b && $profile != pfe-b4.7c && $profile != pfe-b4.7c.1 && $profile != reboot-hold ]]; then
     echo "Usage: $0 BUILD_DIR BUSYBOX_INITRAMFS_DIR [pfe-a1|pfe-axi-reset-test|pfe-b4.1|pfe-b4.2|pfe-b4.3|pfe-b4.4|pfe-b4.5a|pfe-b4.5b|pfe-b4.5b.1|pfe-h1|pfe-b4.6a|pfe-b4.6b|pfe-b4.6c|pfe-b4.7a|pfe-b4.7b|pfe-b4.7c|pfe-b4.7c.1|reboot-hold]" >&2
-    echo "       $0 BUILD_DIR pfe-h2.3" >&2
+    echo "       $0 BUILD_DIR {pfe-h2.3|smp2b-observe}" >&2
     exit 2
 fi
 
@@ -152,6 +156,10 @@ pfe-b4.7a|pfe-b4.7b|pfe-b4.7c|pfe-b4.7c.1)
     if $h23; then
         image_stem=ds414j-pfe-h2.3
         image_name='Linux DS414j PFE H2.3'
+    fi
+    if $smp2b; then
+        image_stem=ds414j-smp2b-observe
+        image_name='Linux DS414j SMP2b'
     fi
     if [[ -n $mac || -n ${DS414J_SSH_PUBKEY:-} ]]; then
         image_stem+=-local
@@ -313,7 +321,16 @@ if $h23; then
     "$source_tree/scripts/config" --file "$build_dir/.config" \
         --enable COMCERTO_PFE_H2_3
 fi
+if $smp2b; then
+    "$source_tree/scripts/config" --file "$build_dir/.config" \
+        --disable SMP --enable COMCERTO_DS414J_SMP2B
+fi
 "${kmake[@]}" olddefconfig
+if $smp2b && { ! grep -qx 'CONFIG_COMCERTO_DS414J_SMP2B=y' "$build_dir/.config" ||
+               ! grep -qx '# CONFIG_SMP is not set' "$build_dir/.config"; }; then
+    echo "SMP2b requires its observation hook and a UP kernel." >&2
+    exit 1
+fi
 if $h23 && ! grep -qx 'CONFIG_COMCERTO_PFE_H2_3=y' "$build_dir/.config"; then
     echo "Cannot enable the DS414j H2.3 handover." >&2
     exit 1

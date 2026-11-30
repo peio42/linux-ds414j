@@ -8,6 +8,10 @@
 #include <linux/libfdt.h>
 #endif
 
+#ifdef CONFIG_COMCERTO_DS414J_SMP2B
+#include <asm/ds414j-smp2b.h>
+#endif
+
 #if defined(CONFIG_COMCERTO_PFE_H2_2C) || defined(CONFIG_COMCERTO_PFE_H2_3)
 #include "ds414j-h2c.h"
 #endif
@@ -152,6 +156,85 @@ static void h1_hex(u32 value)
 	for (shift = 28; shift >= 0; shift -= 4)
 		h1_putc(hex[(value >> shift) & 0xf]);
 }
+
+#ifdef CONFIG_COMCERTO_DS414J_SMP2B
+static void smp2b_sample_early(struct smp2b_sample *s)
+{
+	unsigned int i;
+
+	smp2b_read_cpu(s);
+#define READ_CLK(name, off) s->name = h1_read(SMP2B_CLK_BASE + (off));
+#define READ_GPIO(name, off) s->name = h1_read(SMP2B_GPIO_BASE + (off));
+#define READ_L2(name, off) s->name = h1_read(SMP2B_L2_BASE + (off));
+#define READ_PRIV(name, off) s->name = h1_read(SMP2B_PRIV_BASE + (off));
+#define READ_GICD(name, off) s->name = h1_read(SMP2B_GICD_BASE + (off));
+	SMP2B_CLK(READ_CLK)
+	SMP2B_GPIO(READ_GPIO)
+	SMP2B_L2(READ_L2)
+	if (smp2b_has_private(s)) {
+		SMP2B_PRIV(READ_PRIV)
+		SMP2B_GICD(READ_GICD)
+		SMP2B_READ_GT(s, h1_read, SMP2B_PRIV_BASE);
+		s->private_valid = true;
+	}
+#undef READ_CLK
+#undef READ_GPIO
+#undef READ_L2
+#undef READ_PRIV
+#undef READ_GICD
+
+	if (s->gpio & BIT(4)) {
+		for (i = 0; i < COUNT(s->ddr); i++) {
+			/* PA zero is valid here. Do not dereference a C null pointer. */
+			asm volatile("ldr %0, [%1]" : "=r" (s->ddr[i])
+				     : "r" (i * sizeof(u32)) : "memory");
+		}
+		s->ddr_valid = true;
+	}
+}
+
+static void smp2b_print_early(const char *point, const struct smp2b_sample *s)
+{
+	unsigned int i;
+
+	h1_puts(point);
+	h1_puts(" begin");
+#define PRINT(name, ...) do {				\
+	h1_puts(" " #name "=");				\
+	h1_hex(s->name);					\
+} while (0);
+	SMP2B_CPU(PRINT)
+	PRINT(cpsr)
+	SMP2B_CLK(PRINT)
+	SMP2B_GPIO(PRINT)
+	SMP2B_L2(PRINT)
+	if (s->private_valid) {
+		SMP2B_PRIV(PRINT)
+		SMP2B_GICD(PRINT)
+		if (s->gt_valid) {
+			h1_puts(" gt=");
+			h1_hex(s->gt_hi);
+			h1_hex(s->gt_lo);
+		} else {
+			h1_puts(" gt=unavailable");
+		}
+	} else {
+		h1_puts(" private=unavailable");
+	}
+#undef PRINT
+	if (s->ddr_valid) {
+		for (i = 0; i < COUNT(s->ddr); i++) {
+			h1_puts(" ddr_");
+			h1_hex(i * sizeof(u32));
+			h1_putc('=');
+			h1_hex(s->ddr[i]);
+		}
+	} else {
+		h1_puts(" ddr=unavailable");
+	}
+	h1_puts(" end\r\n");
+}
+#endif
 
 static __noreturn void h1_fail(const char *stage, u32 addr, u32 want, u32 got)
 {
@@ -387,6 +470,9 @@ static void h23_drain(struct h1_snapshot *sample);
 
 void ds414j_h1(u32 fdt H2C_ARGUMENT)
 {
+#ifdef CONFIG_COMCERTO_DS414J_SMP2B
+	struct smp2b_sample b1 = {}, b2_sample = {};
+#endif
 #ifndef CONFIG_COMCERTO_PFE_H2_DIAG
 	const struct h1_transition sys = { AXI_RESET_1, 0, PFE_SYS_RESET };
 	struct h1_snapshot sample;
@@ -438,6 +524,9 @@ void ds414j_h1(u32 fdt H2C_ARGUMENT)
 #elif defined(CONFIG_COMCERTO_PFE_H2_2B)
 	h2_run();
 #else
+#ifdef CONFIG_COMCERTO_DS414J_SMP2B
+	smp2b_sample_early(&b1);
+#endif
 #ifdef CONFIG_COMCERTO_PFE_B4_6A
 	h1_preserve_mac(fdt);
 #endif
@@ -476,10 +565,16 @@ void ds414j_h1(u32 fdt H2C_ARGUMENT)
 	h1_puts("\r\n");
 
 	h1_check_apb();
-	/* After this write only the APB reset register and UART are accessible here. */
+	/* After this write the PFE MMIO window is inaccessible. */
 	h1_change("SYS assert", &sys);
 	h1_puts("H1 SYS held before decompression\r\n");
 	h1_barrier();
+#ifdef CONFIG_COMCERTO_DS414J_SMP2B
+	smp2b_sample_early(&b2_sample);
+	/* Defer the extra UART output until both samples are complete. */
+	smp2b_print_early("SMP2b B1", &b1);
+	smp2b_print_early("SMP2b B2", &b2_sample);
+#endif
 #endif
 }
 
