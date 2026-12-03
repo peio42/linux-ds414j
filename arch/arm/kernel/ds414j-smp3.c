@@ -81,8 +81,12 @@ static int __init ds414j_smp3_prepare_scu(void)
 	dsb(sy);
 	after = readl(reset);
 	ctrl = readl(scu);
+	/*
+	 * ARM UAN 0007D, erratum 764369: bit 0 is writable but
+	 * reads as zero. Only reject an invalid whole-register read.
+	 */
 	diag = readl(scu + DS414J_SCU_DIAG);
-	if (before != after || diag == U32_MAX || !(diag & BIT(0)) ||
+	if (before != after || diag == U32_MAX ||
 	    ctrl == U32_MAX || !(ctrl & DS414J_SCU_ENABLE)) {
 		pr_err("SMP3 readback: CPU reset %08x -> %08x, SCU ctrl=%08x diag=%08x\n",
 		       before, after, ctrl, diag);
@@ -90,8 +94,8 @@ static int __init ds414j_smp3_prepare_scu(void)
 		goto unmap;
 	}
 
-	pr_info("SMP3 SCU ready: CPU1 reset=%08x ACTLR=%08x diag=%08x; secondary boot disabled\n",
-		after, actlr, diag);
+	pr_info("SMP3 SCU ready: CPU1 reset=%08x ACTLR=%08x ctrl=%08x; secondary boot disabled\n",
+		after, actlr, ctrl);
 	ret = 0;
 unmap:
 	if (scu)
