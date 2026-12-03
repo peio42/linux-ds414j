@@ -63,6 +63,11 @@ static int __init ds414j_smp2b_late(void)
 		s.ddr_valid = !copy_from_kernel_nofault(s.ddr, ddr, sizeof(s.ddr));
 
 	pr_info("SMP2b B3 begin\n");
+	if (IS_ENABLED(CONFIG_COMCERTO_DS414J_SMP3)) {
+		bool reserved = virt_addr_valid(ddr) && PageReserved(virt_to_page(ddr));
+
+		pr_info("SMP3 DDR page 0 reserved=%u\n", reserved);
+	}
 #define PRINT(name, ...) pr_info("SMP2b B3 " #name "=%08x\n", s.name);
 	SMP2B_CPU(PRINT)
 	PRINT(cpsr)

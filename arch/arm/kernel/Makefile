@@ -106,3 +106,4 @@ obj-$(CONFIG_GENERIC_CPU_VULNERABILITIES) += spectre.o
 
 always-$(KBUILD_BUILTIN) := vmlinux.lds
 obj-$(CONFIG_COMCERTO_DS414J_SMP2B) += ds414j-smp2b.o
+obj-$(CONFIG_COMCERTO_DS414J_SMP3) += ds414j-smp3.o

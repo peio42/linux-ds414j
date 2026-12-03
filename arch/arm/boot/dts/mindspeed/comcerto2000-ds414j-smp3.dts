@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+
+#include "comcerto2000-ds414j-pfe-b4.6c.dts"
+
+/ {
+	chosen {
+		bootargs = "earlycon=uart8250,mmio32,0x96400000 console=ttyS0,115200n8 loglevel=8 maxcpus=1";
+	};
+
+	cpus {
+		/delete-node/ cpu@0;
+
+		cpu@900 {
+			compatible = "arm,cortex-a9";
+			device_type = "cpu";
+			reg = <0x900>;
+			enable-method = "synology,ds414j-smp-observe";
+		};
+	};
+
+	reserved-memory {
+		secondary-boot@0 {
+			reg = <0x00000000 0x00001000>;
+		};
+	};
+
+	scu@fff00000 {
+		compatible = "arm,cortex-a9-scu";
+		reg = <0xfff00000 0x100>;
+	};
+};

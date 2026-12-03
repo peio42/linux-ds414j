@@ -16,3 +16,4 @@ dtb-$(CONFIG_COMCERTO_PFE_B4_5B) += comcerto2000-ds414j-pfe-b4.5b.dtb
 dtb-$(CONFIG_COMCERTO_PFE_HANDOFF_H1) += comcerto2000-ds414j-pfe-h1.dtb
 dtb-$(CONFIG_COMCERTO_PFE_B4_6A) += comcerto2000-ds414j-pfe-b4.6a.dtb
 dtb-$(CONFIG_COMCERTO_PFE_B4_6C) += comcerto2000-ds414j-pfe-b4.6c.dtb
+dtb-$(CONFIG_COMCERTO_DS414J_SMP3) += comcerto2000-ds414j-smp3.dtb

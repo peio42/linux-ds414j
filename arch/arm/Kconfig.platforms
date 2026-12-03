@@ -111,9 +111,19 @@ config COMCERTO_PFE_H2_2C
 
 endchoice
 
+config COMCERTO_DS414J_SMP3
+	bool "DS414j SMP initialization with CPU0 only"
+	depends on COMCERTO_PFE_H2_3 && SMP && !HOTPLUG_CPU
+	select HAVE_ARM_SCU
+	select ARM_ERRATA_754322
+	select ARM_ERRATA_764369
+	help
+	  Exercise the Cortex-A9 SMP kernel and SCU with only the boot CPU
+	  present. The platform supplies no secondary boot or hotplug hooks.
+
 config COMCERTO_DS414J_SMP2B
 	bool "Observe DS414j CPU0 and fabric during the H2.3 boot"
-	depends on COMCERTO_PFE_H2_3 && !SMP
+	depends on COMCERTO_PFE_H2_3 && (!SMP || COMCERTO_DS414J_SMP3)
 	help
 	  Sample selected registers and low DDR on the DS414j boot path
 	  before and after the H2.3 handoff, and again in a late initcall.

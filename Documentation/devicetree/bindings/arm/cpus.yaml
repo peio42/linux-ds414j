@@ -282,6 +282,7 @@ properties:
           - rockchip,rk3066-smp
           - socionext,milbeaut-m10v-smp
           - ste,dbx500-smp
+          - synology,ds414j-smp-observe
           - ti,am3352
           - ti,am4372
 
