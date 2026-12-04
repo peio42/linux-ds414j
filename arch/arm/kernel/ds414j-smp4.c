@@ -14,6 +14,7 @@
 #include <asm/cputype.h>
 #include <asm/ds414j-smp2b.h>
 #include <asm/ds414j-smp4.h>
+#include <asm/ds414j-smp5.h>
 #include <asm/smp.h>
 #include <asm/smp_plat.h>
 
@@ -34,6 +35,46 @@ struct ds414j_secondary_trace {
 };
 
 static bool attempted, vector_published, reached_c;
+
+#ifdef CONFIG_COMCERTO_DS414J_SMP5
+struct ds414j_a9_record {
+	u32 status, midr, mpidr, before, after, fault_pc;
+} __aligned(DS414J_A9_RECORD_SIZE);
+
+static_assert(sizeof(struct ds414j_a9_record) == DS414J_A9_RECORD_SIZE);
+static_assert(offsetof(struct ds414j_a9_record, fault_pc) == DS414J_A9_FAULT_PC);
+
+extern struct ds414j_a9_record ds414j_a9_records[2];
+
+static bool ds414j_a9_report(unsigned int cpu, bool remote)
+{
+	const struct ds414j_a9_record *record = &ds414j_a9_records[cpu];
+	u32 status, after;
+	bool valid;
+
+	/*
+	 * CPU1 writes with its MMU and D-cache off. CPU0 never dirties this
+	 * private line after the clean that precedes release.
+	 */
+	if (remote) {
+		dsb(sy);
+		asm volatile("mcr p15, 0, %0, c7, c6, 1" : : "r" (record) : "memory");
+		dsb(sy);
+	}
+	status = READ_ONCE(record->status);
+	dsb(sy);
+	after = READ_ONCE(record->after);
+	valid = status == DS414J_A9_PASS &&
+		(after & DS414J_A9_REQUIRED) == DS414J_A9_REQUIRED &&
+		READ_ONCE(record->midr) == 0x412fc091 &&
+		(READ_ONCE(record->mpidr) & MPIDR_HWID_BITMASK) == 0x900 + cpu;
+	pr_info("SMP5 A9 errata cpu=%u %s status=%u MIDR=%08x MPIDR=%08x before=%08x after=%08x mask=%08x fault_pc=%08x\n",
+		cpu, valid ? "PASS" : "FAIL", status, READ_ONCE(record->midr),
+		READ_ONCE(record->mpidr), READ_ONCE(record->before), after,
+		DS414J_A9_REQUIRED, READ_ONCE(record->fault_pc));
+	return valid;
+}
+#endif
 
 static void __init ds414j_smp4_init_cpus(void)
 {
@@ -105,6 +146,12 @@ static int ds414j_smp4_boot_cpu(unsigned int cpu, struct task_struct *idle)
 		return -EINVAL;
 	attempted = true;
 
+#ifdef CONFIG_COMCERTO_DS414J_SMP5
+	if (!ds414j_a9_report(0, false))
+		return -EIO;
+	__sync_cache_range_w(&ds414j_a9_records[1], DS414J_A9_RECORD_SIZE);
+#endif
+
 	if (!ds414j_smp_scu_ready() || !ds414j_smp4_ddr_ready() ||
 	    size > DS414J_SECONDARY_TRACE || (target & 3) || target > U32_MAX) {
 		pr_err("SMP4 CPU1 refused: SCU, low DDR or vector precondition\n");
@@ -152,6 +199,10 @@ static int ds414j_smp4_boot_cpu(unsigned int cpu, struct task_struct *idle)
 
 static void ds414j_smp4_secondary_init(unsigned int cpu)
 {
+#ifdef CONFIG_COMCERTO_DS414J_SMP5
+	if (cpu == 1 && !ds414j_a9_report(cpu, false))
+		panic("SMP5 CPU1 errata precondition failed; no online transition");
+#endif
 	if (cpu == 1)
 		WRITE_ONCE(reached_c, true);
 }
@@ -159,6 +210,9 @@ static void ds414j_smp4_secondary_init(unsigned int cpu)
 static void ds414j_smp4_timeout(unsigned int cpu)
 {
 	ds414j_smp4_report_trace();
+#ifdef CONFIG_COMCERTO_DS414J_SMP5
+	ds414j_a9_report(cpu, true);
+#endif
 	/* Do not return into __cpu_up(): a late CPU may still use secondary_data. */
 	panic("SMP4 CPU%u startup timed out; preserve secondary context, no retry", cpu);
 }
@@ -195,6 +249,10 @@ static DECLARE_WORK(ds414j_smp4_cpu1_work, ds414j_smp4_sample_cpu1);
 
 static int __init ds414j_smp4_late(void)
 {
+#ifdef CONFIG_COMCERTO_DS414J_SMP5
+	if (!attempted)
+		ds414j_a9_report(0, false);
+#endif
 	if (vector_published) {
 		ds414j_smp4_report_trace();
 		pr_info("SMP4 CPU1 online=%u\n", cpu_online(1));

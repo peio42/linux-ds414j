@@ -11,6 +11,9 @@
 #include <linux/init.h>
 #include <linux/linkage.h>
 #include <linux/pgtable.h>
+#ifdef CONFIG_COMCERTO_DS414J_SMP5
+#include <asm/ds414j-smp5.h>
+#endif
 #include <asm/assembler.h>
 #include <asm/asm-offsets.h>
 #include <asm/hwcap.h>
@@ -347,37 +350,150 @@ __ca8_errata:
 #endif
 	b	__errata_finish
 
+/*
+ * The regular ARMv7 paths use the same opcodes and revision tests.
+ * DS414j SMP5 arms recovery for precisely the following instruction.
+ */
+	.macro	ca9_diag, op, cond, failure
+#ifdef CONFIG_COMCERTO_DS414J_SMP5
+	adr\cond	r10, .Ldiag_next\@
+	mov\cond	ip, #\failure
+#endif
+	\op\cond	p15, 0, r0, c15, c0, 1
+.Ldiag_next\@:
+#ifdef CONFIG_COMCERTO_DS414J_SMP5
+	.ifc	\op,mcr
+	isb
+	.endif
+#endif
+	.endm
+
 __ca9_errata:
+#ifdef CONFIG_COMCERTO_DS414J_SMP5
+	/* MMU/cache off, no stack. Records live in an initialized .data line. */
+	mrc	p15, 0, r0, c0, c0, 5
+	bic	r12, r0, #0xff000000
+	movw	r10, #0x900
+	sub	r12, r12, r10
+	cmp	r12, #1
+	bhi	__errata_finish
+	adr_l	r7, ds414j_a9_records
+	add	r7, r7, r12, lsl #DS414J_A9_RECORD_SHIFT
+	str	r0, [r7, #DS414J_A9_MPIDR]
+	str	r9, [r7, #DS414J_A9_MIDR]
+	mov	ip, #DS414J_A9_UNSUPPORTED
+	ldr	r0, =0x412fc091
+	cmp	r9, r0
+	bne	.Ldiag_publish
+	/* Use the current VBAR bank, with low A32 vectors and MMU/D-cache off. */
+	mov	ip, #DS414J_A9_VECTOR_MODE
+	mrc	p15, 0, r0, c1, c0, 0
+	tst	r0, #0x42000000		@ TE and EE
+	tsteq	r0, #0x2000		@ V
+	tsteq	r0, #5			@ C and M
+	bne	.Ldiag_publish
+	mrc	p15, 0, r11, c12, c0, 0
+	adr	r0, .Ldiag_vectors
+	mcr	p15, 0, r0, c12, c0, 0
+	isb
+	mrc	p15, 0, r10, c12, c0, 0
+	cmp	r10, r0
+	movne	ip, #DS414J_A9_VECTOR_BASE
+	bne	.Ldiag_restore
+#endif
 #ifdef CONFIG_ARM_ERRATA_742230
-	cmp	r6, #0x22			@ only present up to r2p2
-	mrcle	p15, 0, r0, c15, c0, 1		@ read diagnostic register
-	orrle	r0, r0, #1 << 4			@ set bit #4
-	mcrle	p15, 0, r0, c15, c0, 1		@ write diagnostic register
+	cmp	r6, #0x22		@ only present up to r2p2
+	ca9_diag mrc, le, DS414J_A9_READ_UNDEF
+#ifdef CONFIG_COMCERTO_DS414J_SMP5
+	strle	r0, [r7, #DS414J_A9_BEFORE]
+#endif
+	orrle	r0, r0, #1 << 4		@ set bit #4
+	ca9_diag mcr, le, DS414J_A9_WRITE_UNDEF
 #endif
 #ifdef CONFIG_ARM_ERRATA_742231
-	teq	r6, #0x20			@ present in r2p0
-	teqne	r6, #0x21			@ present in r2p1
-	teqne	r6, #0x22			@ present in r2p2
-	mrceq	p15, 0, r0, c15, c0, 1		@ read diagnostic register
-	orreq	r0, r0, #1 << 12		@ set bit #12
-	orreq	r0, r0, #1 << 22		@ set bit #22
-	mcreq	p15, 0, r0, c15, c0, 1		@ write diagnostic register
+	teq	r6, #0x20		@ present in r2p0
+	teqne	r6, #0x21		@ present in r2p1
+	teqne	r6, #0x22		@ present in r2p2
+	ca9_diag mrc, eq, DS414J_A9_READ_UNDEF
+	orreq	r0, r0, #1 << 12	@ set bit #12
+#ifndef CONFIG_COMCERTO_DS414J_SMP5
+	orreq	r0, r0, #1 << 22	@ also cover single CPU with ACP
+#endif
+	ca9_diag mcr, eq, DS414J_A9_WRITE_UNDEF
 #endif
 #ifdef CONFIG_ARM_ERRATA_743622
-	teq	r3, #0x00200000			@ only present in r2p*
-	mrceq	p15, 0, r0, c15, c0, 1		@ read diagnostic register
-	orreq	r0, r0, #1 << 6			@ set bit #6
-	mcreq	p15, 0, r0, c15, c0, 1		@ write diagnostic register
+	teq	r3, #0x00200000		@ only present in r2p*
+	ca9_diag mrc, eq, DS414J_A9_READ_UNDEF
+	orreq	r0, r0, #1 << 6		@ set bit #6
+	ca9_diag mcr, eq, DS414J_A9_WRITE_UNDEF
 #endif
 #if defined(CONFIG_ARM_ERRATA_751472) && defined(CONFIG_SMP)
-	ALT_SMP(cmp r6, #0x30)			@ present prior to r3p0
+	ALT_SMP(cmp r6, #0x30)		@ present prior to r3p0
 	ALT_UP_B(1f)
-	mrclt	p15, 0, r0, c15, c0, 1		@ read diagnostic register
-	orrlt	r0, r0, #1 << 11		@ set bit #11
-	mcrlt	p15, 0, r0, c15, c0, 1		@ write diagnostic register
+	ca9_diag mrc, lt, DS414J_A9_READ_UNDEF
+	orrlt	r0, r0, #1 << 11	@ set bit #11
+	ca9_diag mcr, lt, DS414J_A9_WRITE_UNDEF
 1:
 #endif
+#ifdef CONFIG_COMCERTO_DS414J_SMP5
+	isb
+	ca9_diag mrc,, DS414J_A9_VERIFY_UNDEF
+	str	r0, [r7, #DS414J_A9_AFTER]
+	movw	r10, #DS414J_A9_REQUIRED
+	and	r0, r0, r10
+	cmp	r0, r10
+	moveq	ip, #DS414J_A9_PASS
+	movne	ip, #DS414J_A9_MISSING_BITS
+.Ldiag_restore:
+	mcr	p15, 0, r11, c12, c0, 0
+	isb
+.Ldiag_publish:
+	dsb	sy
+	str	ip, [r7, #DS414J_A9_STATUS]
+	dsb	sy
+	cmp	ip, #DS414J_A9_PASS
+	beq	__errata_finish
+	ldr	r0, [r7, #DS414J_A9_MPIDR]
+	tst	r0, #1
+	beq	__errata_finish		@ CPU0 can report and refuse CPU1
+.Ldiag_park:
+	wfe
+	b	.Ldiag_park
+
+	.balign	32
+.Ldiag_vectors:
+	b	.Ldiag_unexpected	@ Reset
+	b	.Ldiag_undef
+	b	.Ldiag_unexpected	@ SVC
+	b	.Ldiag_unexpected	@ Prefetch abort
+	b	.Ldiag_unexpected	@ Data abort
+	b	.Ldiag_unexpected	@ Reserved
+	b	.Ldiag_unexpected	@ IRQ
+	b	.Ldiag_unexpected	@ FIQ
+.Ldiag_undef:
+	cmp	lr, r10		@ LR_und follows the A32 instruction
+	bne	.Ldiag_unexpected
+	sub	lr, lr, #4
+	str	lr, [r7, #DS414J_A9_FAULT_PC]
+	adr	lr, .Ldiag_restore
+	movs	pc, lr		@ restore SVC mode and its banked LR
+.Ldiag_unexpected:
+	mov	ip, #DS414J_A9_UNEXPECTED
+	str	lr, [r7, #DS414J_A9_FAULT_PC]
+	dsb	sy
+	str	ip, [r7, #DS414J_A9_STATUS]
+	dsb	sy
+	b	.Ldiag_park
+
+	.pushsection .data, "aw"
+	.balign DS414J_A9_RECORD_SIZE
+	.globl ds414j_a9_records
+ds414j_a9_records:
+	.space 2 * DS414J_A9_RECORD_SIZE
+	.popsection
+#else
 	b	__errata_finish
+#endif
 
 __ca15_errata:
 #ifdef CONFIG_ARM_ERRATA_773022
