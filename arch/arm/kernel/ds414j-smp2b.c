@@ -6,6 +6,7 @@
 #include <linux/of.h>
 #include <linux/sizes.h>
 #include <linux/uaccess.h>
+#include <linux/workqueue.h>
 
 #include <asm/ds414j-smp2b.h>
 
@@ -105,4 +106,17 @@ unmap:
 		iounmap(clk);
 	return ret;
 }
+#ifdef CONFIG_COMCERTO_DS414J_SMP4
+static long __init ds414j_smp4_b3_work(void *unused)
+{
+	return ds414j_smp2b_late();
+}
+
+static int __init ds414j_smp4_b3(void)
+{
+	return work_on_cpu(0, ds414j_smp4_b3_work, NULL);
+}
+late_initcall_sync(ds414j_smp4_b3);
+#else
 late_initcall_sync(ds414j_smp2b_late);
+#endif

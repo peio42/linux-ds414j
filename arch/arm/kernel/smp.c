@@ -160,12 +160,16 @@ int __cpu_up(unsigned int cpu, struct task_struct *idle)
 	 */
 	ret = smp_ops.smp_boot_secondary(cpu, idle);
 	if (ret == 0) {
+		unsigned long completed;
+
 		/*
 		 * CPU was successfully started, wait for it
 		 * to come online or time out.
 		 */
-		wait_for_completion_timeout(&cpu_running,
-						 msecs_to_jiffies(1000));
+		completed = wait_for_completion_timeout(&cpu_running,
+							msecs_to_jiffies(1000));
+		if ((!completed || !cpu_online(cpu)) && smp_ops.smp_secondary_timeout)
+			smp_ops.smp_secondary_timeout(cpu);
 
 		if (!cpu_online(cpu)) {
 			pr_crit("CPU%u: failed to come online\n", cpu);

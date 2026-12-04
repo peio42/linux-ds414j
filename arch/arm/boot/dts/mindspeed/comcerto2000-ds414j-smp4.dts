@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+
+#include "comcerto2000-ds414j-smp3.dts"
+
+/ {
+	chosen {
+		bootargs = "earlycon=uart8250,mmio32,0x96400000 console=ttyS0,115200n8 loglevel=8 maxcpus=2 panic=0";
+	};
+
+	cpus {
+		cpu@900 {
+			enable-method = "synology,ds414j-smp";
+		};
+
+		/* The reset vector checks this inferred MPIDR before entering Linux. */
+		cpu@901 {
+			compatible = "arm,cortex-a9";
+			device_type = "cpu";
+			reg = <0x901>;
+			enable-method = "synology,ds414j-smp";
+		};
+	};
+};
+
+&{/timer@fff00200} {
+	interrupts = <GIC_PPI 11 (GIC_CPU_MASK_SIMPLE(2) | IRQ_TYPE_EDGE_RISING)>;
+};

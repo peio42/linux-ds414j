@@ -6,6 +6,10 @@
 #include <linux/reboot.h>
 #include <linux/serial_reg.h>
 
+#ifdef CONFIG_COMCERTO_DS414J_SMP4
+#include <asm/ds414j-smp4.h>
+#endif
+
 #define DS414J_REBOOT_CMD	0x43
 #define DS414J_UART_STRIDE	4
 #define DS414J_TX_TIMEOUT_US	20000
@@ -15,6 +19,11 @@ static int ds414j_restart(struct sys_off_data *data)
 	void __iomem *uart = (__force void __iomem *)data->cb_data;
 	void __iomem *lsr = uart + UART_LSR * DS414J_UART_STRIDE;
 	u32 status;
+
+#ifdef CONFIG_COMCERTO_DS414J_SMP4
+	if (!ds414j_smp4_restart_prepare())
+		return NOTIFY_STOP;
+#endif
 
 	if (readl_poll_timeout_atomic(lsr, status,
 				      status != U32_MAX && (status & UART_LSR_TEMT),

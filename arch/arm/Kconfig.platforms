@@ -121,6 +121,14 @@ config COMCERTO_DS414J_SMP3
 	  Exercise the Cortex-A9 SMP kernel and SCU with only the boot CPU
 	  present. The platform supplies no secondary boot or hotplug hooks.
 
+config COMCERTO_DS414J_SMP4
+	bool "DS414j experimental secondary CPU boot"
+	depends on COMCERTO_DS414J_SMP3
+	depends on !ARM_LPAE && !ARM_PSCI && !CACHE_L2X0 && !NEON
+	help
+	  Boot CPU1 from the reserved low DDR page using the DS414j reset
+	  controls. An ambiguous release or a secondary timeout halts the boot.
+
 config COMCERTO_DS414J_SMP2B
 	bool "Observe DS414j CPU0 and fabric during the H2.3 boot"
 	depends on COMCERTO_PFE_H2_3 && (!SMP || COMCERTO_DS414J_SMP3)

@@ -6,6 +6,7 @@
 
 #include <asm/barrier.h>
 #include <asm/ds414j-smp2b.h>
+#include <asm/ds414j-smp4.h>
 #include <asm/smp.h>
 #include <asm/smp_plat.h>
 #include <asm/smp_scu.h>
@@ -17,12 +18,23 @@
 #define DS414J_SCU_DIAG		0x30
 
 static bool ds414j_smp3_selected __initdata;
+static bool scu_ready;
+
+void __init ds414j_smp_scu_select(void)
+{
+	ds414j_smp3_selected = true;
+}
+
+bool ds414j_smp_scu_ready(void)
+{
+	return scu_ready;
+}
 
 static void __init ds414j_smp3_init_cpus(void)
 {
 	init_cpu_possible(cpumask_of(0));
 	init_cpu_present(cpumask_of(0));
-	ds414j_smp3_selected = true;
+	ds414j_smp_scu_select();
 }
 
 /* With no boot_secondary hook, ARM returns before publishing secondary_data. */
@@ -94,8 +106,13 @@ static int __init ds414j_smp3_prepare_scu(void)
 		goto unmap;
 	}
 
-	pr_info("SMP3 SCU ready: CPU1 reset=%08x ACTLR=%08x ctrl=%08x; secondary boot disabled\n",
-		after, actlr, ctrl);
+	if (IS_ENABLED(CONFIG_COMCERTO_DS414J_SMP4))
+		pr_info("SMP4 SCU ready: CPU1 reset=%08x ACTLR=%08x ctrl=%08x\n",
+			after, actlr, ctrl);
+	else
+		pr_info("SMP3 SCU ready: CPU1 reset=%08x ACTLR=%08x ctrl=%08x; secondary boot disabled\n",
+			after, actlr, ctrl);
+	scu_ready = true;
 	ret = 0;
 unmap:
 	if (scu)

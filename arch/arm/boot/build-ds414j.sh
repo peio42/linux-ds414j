@@ -6,13 +6,17 @@ profile=${3:-}
 h23=false
 smp2b=false
 smp3=false
-if [[ $# == 2 && $2 == smp3 ]]; then
+smp4=false
+if [[ $# == 2 && $2 == smp4 ]]; then
+    smp4=true
+fi
+if [[ $# == 2 && ($2 == smp3 || $2 == smp4) ]]; then
     smp3=true
 fi
 if [[ $# == 2 && $2 == smp2b-observe ]]; then
     smp2b=true
 fi
-if [[ $# == 2 && ($2 == pfe-h2.3 || $2 == smp2b-observe || $2 == smp3) ]]; then
+if [[ $# == 2 && ($2 == pfe-h2.3 || $2 == smp2b-observe || $2 == smp3 || $2 == smp4) ]]; then
     h23=true
     # H2.3 changes the pre-decompression hook, with the B4.7c.1 payload profile.
     profile=pfe-b4.7c.1
@@ -26,7 +30,7 @@ if (( $# < 2 || $# > 3 )) ||
        $profile != pfe-b4.6c && $profile != pfe-b4.7a &&
        $profile != pfe-b4.7b && $profile != pfe-b4.7c && $profile != pfe-b4.7c.1 && $profile != reboot-hold ]]; then
     echo "Usage: $0 BUILD_DIR BUSYBOX_INITRAMFS_DIR [pfe-a1|pfe-axi-reset-test|pfe-b4.1|pfe-b4.2|pfe-b4.3|pfe-b4.4|pfe-b4.5a|pfe-b4.5b|pfe-b4.5b.1|pfe-h1|pfe-b4.6a|pfe-b4.6b|pfe-b4.6c|pfe-b4.7a|pfe-b4.7b|pfe-b4.7c|pfe-b4.7c.1|reboot-hold]" >&2
-    echo "       $0 BUILD_DIR {pfe-h2.3|smp2b-observe|smp3}" >&2
+    echo "       $0 BUILD_DIR {pfe-h2.3|smp2b-observe|smp3|smp4}" >&2
     exit 2
 fi
 
@@ -169,6 +173,11 @@ pfe-b4.7a|pfe-b4.7b|pfe-b4.7c|pfe-b4.7c.1)
         dtb_name=comcerto2000-ds414j-smp3.dtb
         image_stem=ds414j-smp3
         image_name='Linux DS414j SMP3'
+    fi
+    if $smp4; then
+        dtb_name=comcerto2000-ds414j-smp4.dtb
+        image_stem=ds414j-smp4
+        image_name='Linux DS414j SMP4'
     fi
     if [[ -n $mac || -n ${DS414J_SSH_PUBKEY:-} ]]; then
         image_stem+=-local
@@ -341,7 +350,16 @@ if $smp3; then
         --enable COMCERTO_DS414J_SMP3 --enable COMCERTO_DS414J_SMP2B \
         --set-str LOCALVERSION "-ds414j-smp3"
 fi
+if $smp4; then
+    "$source_tree/scripts/config" --file "$build_dir/.config" \
+        --enable COMCERTO_DS414J_SMP4 --disable ARM_LPAE \
+        --set-val PANIC_TIMEOUT 0 --set-str LOCALVERSION "-ds414j-smp4"
+fi
 "${kmake[@]}" olddefconfig
+if $smp4 && ! grep -qx 'CONFIG_COMCERTO_DS414J_SMP4=y' "$build_dir/.config"; then
+    echo "Cannot enable the DS414j secondary boot profile." >&2
+    exit 1
+fi
 if $smp3; then
     for option in SMP COMCERTO_DS414J_SMP3 COMCERTO_DS414J_SMP2B ARM_ERRATA_754322 ARM_ERRATA_764369; do
         if ! grep -qx "CONFIG_${option}=y" "$build_dir/.config"; then
