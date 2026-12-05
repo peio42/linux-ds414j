@@ -1,0 +1,70 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+
+set -eu
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+
+fail()
+{
+    printf 'SR6 PREFLIGHT FAIL %s\n' "$*" >&2
+    exit 1
+}
+
+version=$(uname -r)
+cmdline=$(cat /proc/cmdline)
+printf 'release=%s cmdline=%s\n' "$version" "$cmdline"
+[ "$version" = 7.3.5-ds414j-smp6 ] || fail release
+case " $cmdline " in
+    *" maxcpus=2 "*) ;;
+    *) fail maxcpus ;;
+esac
+for state in possible present online; do
+    cpus=$(cat "/sys/devices/system/cpu/$state")
+    printf 'CPU %s=%s\n' "$state" "$cpus"
+    [ "$cpus" = 0-1 ] || fail "CPU $state"
+done
+
+cat /proc/mounts
+awk '
+  $2 == "/" && $3 == "rootfs" { ram++ }
+  $2 == "/proc" && $3 == "proc" { ram++ }
+  $2 == "/sys" && $3 == "sysfs" { ram++ }
+  $2 == "/dev" && $3 == "devtmpfs" { ram++ }
+  END { exit !(NR == 4 && ram == 4) }
+' /proc/mounts || fail mounts
+flags=$(cat /sys/class/net/eth0/flags)
+printf 'eth0 flags=%s\n' "$flags"
+[ "$((flags & 1))" -eq 0 ] || fail eth0-up
+
+for node in firmware@2c00000 pfe-class@4000000; do
+    path=/sys/firmware/devicetree/base/reserved-memory/$node
+    [ -f "$path/no-map" ] && [ ! -e "$path/reusable" ] || fail "DT $node"
+    printf 'DT %s no-map\n' "$node"
+done
+
+log=$(dmesg)
+for cpu in 0 1; do
+    line=$(printf '%s\n' "$log" | grep "SMP5 A9 errata cpu=$cpu ") || fail "CPU$cpu CP15 missing"
+    printf '%s\n' "$line"
+    case "$line" in
+        *"cpu=$cpu PASS status=8 MIDR=412fc091 MPIDR=8000090$cpu "*" mask=00001850 fault_pc=00000000") ;;
+        *) fail "CPU$cpu CP15 result" ;;
+    esac
+    after=${line#* after=}
+    after=${after%% *}
+    case "$after" in
+        ''|*[!0-9a-f]*) fail "CPU$cpu CP15 format" ;;
+    esac
+    [ "${#after}" -eq 8 ] && [ "$((0x$after & 0x1850))" -eq "$((0x1850))" ] ||
+        fail "CPU$cpu CP15 mask"
+done
+for witness in 'SMP4 SCU ready' 'SMP4 CPU1 trace: stage=2 generic_c=1' \
+        'SMP4 CPU1 online=1' 'SMP6 DMA PASS: four Copy allocations NC before BDP' \
+        'B4.4 PASS: Copy HIF rings verified, engines disabled' 'B4.7c.1 ready'; do
+    printf '%s\n' "$log" | grep -F "$witness" || fail "$witness"
+done
+for tool in /usr/bin/iperf3 /usr/bin/ip /usr/sbin/ethtool /usr/sbin/lab-net \
+        /bin/sr6-integrity /bin/sr6-net; do
+    [ -x "$tool" ] || fail "missing $tool"
+done
+printf 'SR6 PREFLIGHT PASS\n'

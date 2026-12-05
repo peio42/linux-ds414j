@@ -9,6 +9,14 @@
 #include <linux/skbuff.h>
 #include <linux/slab.h>
 
+#ifdef CONFIG_COMCERTO_DS414J_SMP6
+#include <linux/dma-map-ops.h>
+#include <linux/mm.h>
+
+#include <asm/cp15.h>
+#include <asm/pgtable.h>
+#endif
+
 #include "pfe.h"
 
 #define HIF_COPY		0x280000
@@ -109,6 +117,113 @@ static int pfe_hif_ring_alloc(struct device *dev, struct pfe_hif_ring *ring)
 	memset(ring->buffers, 0, PFE_HIF_BANK_BYTES);
 	return 0;
 }
+
+#ifdef CONFIG_COMCERTO_DS414J_SMP6
+struct pfe_hif_mapping {
+	unsigned long start;
+	dma_addr_t dma;
+	u32 prrr;
+	u32 nmrr;
+	pteval_t attrs;
+	unsigned int pages;
+};
+
+static bool pfe_hif_pte_nc(pteval_t hw, u32 prrr, u32 nmrr)
+{
+	/* With SCTLR.TRE set, TEX[0]:C:B indexes PRRR and both NMRR fields. */
+	unsigned int index = ((hw & PTE_EXT_TEX(1)) ? 4 : 0) |
+			     ((hw & PTE_CACHEABLE) ? 2 : 0) |
+			     ((hw & PTE_BUFFERABLE) ? 1 : 0);
+	unsigned int shift = 2 * index;
+
+	return (hw & PTE_TYPE_SMALL) && ((prrr >> shift) & 3) == 2 &&
+	       !((nmrr >> shift) & 0x00030003);
+}
+
+static int pfe_hif_check_pte(pte_t *pte, unsigned long addr, void *data)
+{
+	struct pfe_hif_mapping *mapping = data;
+	pte_t sw = ptep_get(pte);
+	pteval_t hw = READ_ONCE(*(pteval_t *)(pte + PTE_HWTABLE_PTRS));
+	pteval_t attrs = hw & (PTE_EXT_TEX(7) | PTE_CACHEABLE |
+			       PTE_BUFFERABLE | PTE_EXT_SHARED);
+	dma_addr_t expected = mapping->dma + (addr - mapping->start);
+
+	/* The DS414j DDR bus address is the physical address. */
+	if (!pte_present(sw) || (hw & PAGE_MASK) != expected ||
+	    !pfe_hif_pte_nc(hw, mapping->prrr, mapping->nmrr) ||
+	    (mapping->pages && attrs != mapping->attrs))
+		return -EINVAL;
+	mapping->attrs = attrs;
+	mapping->pages++;
+	return 0;
+}
+
+static int pfe_hif_check_mapping(struct device *dev, const char *name,
+				 const void *cpu, dma_addr_t dma, size_t bytes,
+				 u32 prrr, u32 nmrr)
+{
+	struct pfe_hif_mapping mapping = {
+		.start = (unsigned long)cpu,
+		.dma = dma,
+		.prrr = prrr,
+		.nmrr = nmrr,
+	};
+	unsigned long size = PAGE_ALIGN(bytes);
+	int ret;
+
+	if (!IS_ALIGNED(mapping.start, PAGE_SIZE) || !IS_ALIGNED(dma, PAGE_SIZE))
+		return dev_err_probe(dev, -EINVAL, "SMP6 DMA %s unaligned mapping\n",
+				     name);
+
+	/* The private allocations remain live and unpublished throughout the walk. */
+	ret = apply_to_existing_page_range(&init_mm, mapping.start, size,
+					   pfe_hif_check_pte, &mapping);
+	if (ret || mapping.pages != size / PAGE_SIZE)
+		return dev_err_probe(dev, -EINVAL,
+				     "SMP6 DMA %s mapping rejected after %u/%lu pages\n",
+				     name, mapping.pages, size / PAGE_SIZE);
+
+	dev_info(dev, "SMP6 DMA %s NC pages=%u bytes=%zu attrs=%03x DMA=%pad\n",
+		 name, mapping.pages, bytes, mapping.attrs, &dma);
+	return 0;
+}
+
+static int pfe_hif_check_mappings(struct device *dev, const struct pfe_hif *hif)
+{
+	u32 sctlr, prrr, nmrr;
+	int ret;
+
+	/* The two cores use the same ARMv7 short-descriptor setup. */
+	get_cpu();
+	sctlr = get_cr();
+	asm volatile("mrc p15, 0, %0, c10, c2, 0" : "=r" (prrr));
+	asm volatile("mrc p15, 0, %0, c10, c2, 1" : "=r" (nmrr));
+	put_cpu();
+
+	if (dev_is_dma_coherent(dev) || !(sctlr & CR_TRE))
+		return dev_err_probe(dev, -EINVAL,
+				     "SMP6 DMA needs noncoherent device and SCTLR.TRE (SCTLR=%08x)\n",
+				     sctlr);
+	dev_info(dev, "SMP6 DMA noncoherent device SCTLR=%08x PRRR=%08x NMRR=%08x\n",
+		 sctlr, prrr, nmrr);
+
+	ret = pfe_hif_check_mapping(dev, "RX-ring", hif->rx.desc, hif->rx.desc_dma,
+				    PFE_HIF_RING_BYTES, prrr, nmrr);
+	if (!ret)
+		ret = pfe_hif_check_mapping(dev, "RX-bank", hif->rx.buffers,
+					    hif->rx.buffers_dma, PFE_HIF_BANK_BYTES, prrr, nmrr);
+	if (!ret)
+		ret = pfe_hif_check_mapping(dev, "TX-ring", hif->tx.desc, hif->tx.desc_dma,
+					    PFE_HIF_RING_BYTES, prrr, nmrr);
+	if (!ret)
+		ret = pfe_hif_check_mapping(dev, "TX-bank", hif->tx.buffers,
+					    hif->tx.buffers_dma, PFE_HIF_BANK_BYTES, prrr, nmrr);
+	if (!ret)
+		dev_info(dev, "SMP6 DMA PASS: four Copy allocations NC before BDP\n");
+	return ret;
+}
+#endif
 
 static void pfe_hif_ring_free(struct device *dev, struct pfe_hif_ring *ring)
 {
@@ -241,6 +356,12 @@ int comcerto_pfe_hif_prepare(struct comcerto_pfe *pfe)
 	ret = pfe_hif_ring_alloc(dev, &hif->tx);
 	if (ret)
 		return ret;
+
+#ifdef CONFIG_COMCERTO_DS414J_SMP6
+	ret = pfe_hif_check_mappings(dev, hif);
+	if (ret)
+		return ret;
+#endif
 
 	pfe_hif_ring_init(&hif->rx, rx_ctrl);
 	pfe_hif_ring_init(&hif->tx, 0);

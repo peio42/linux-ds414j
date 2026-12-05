@@ -1,0 +1,29 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+
+set -eu
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+local_addr=${1:-192.0.2.1}
+peer_addr=${2:-192.0.2.2}
+port=${3:-5202}
+work=$(mktemp -d /tmp/sr6-integrity.XXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+
+check()
+{
+    bytes=$(wc -c <"$2")
+    digest=$(sha256sum <"$2")
+    digest=${digest%% *}
+    printf '%s bytes=%s sha256=%s\n' "$1" "$bytes" "$digest"
+    [ "$bytes" -eq 458752 ] && [ "$digest" = "$3" ]
+}
+
+awk 'BEGIN { for (i=0; i<32768; i++) printf "%06d SR6 TX\n", i }' >"$work/tx"
+check NAS-TX "$work/tx" 48a33013b4c7097dbf2a32dd60448135ba65300be9874fcbb13f54f0d35ee0d3
+# Bound the file as well as the process lifetime, even on a bad peer.
+ulimit -f 1024
+timeout -k 2 15 /bin/busybox nc -w 8 -s "$local_addr" "$peer_addr" "$port" \
+    <"$work/tx" >"$work/rx"
+check NAS-RX "$work/rx" ef7dafbe3c15549bfa1fbebd629101abb6f2c74d052ed1d9a7c2609ed0472c5a
+printf 'SR6 INTEGRITY PASS\n'

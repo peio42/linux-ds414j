@@ -8,19 +8,27 @@ smp2b=false
 smp3=false
 smp4=false
 smp5=false
-if [[ $# == 2 && $2 == smp5 ]]; then
+smp6=false
+smp_diag=false
+if [[ $# == 2 && ($2 == smp6 || $2 == smp6-diag) ]]; then
+    smp6=true
+    if [[ $2 == smp6-diag ]]; then
+        smp_diag=true
+    fi
+fi
+if $smp6 || [[ $# == 2 && $2 == smp5 ]]; then
     smp5=true
 fi
-if [[ $# == 2 && ($2 == smp4 || $2 == smp5) ]]; then
+if $smp5 || [[ $# == 2 && $2 == smp4 ]]; then
     smp4=true
 fi
-if [[ $# == 2 && ($2 == smp3 || $2 == smp4 || $2 == smp5) ]]; then
+if $smp4 || [[ $# == 2 && $2 == smp3 ]]; then
     smp3=true
 fi
 if [[ $# == 2 && $2 == smp2b-observe ]]; then
     smp2b=true
 fi
-if [[ $# == 2 && ($2 == pfe-h2.3 || $2 == smp2b-observe || $2 == smp3 || $2 == smp4 || $2 == smp5) ]]; then
+if $smp3 || $smp2b || [[ $# == 2 && $2 == pfe-h2.3 ]]; then
     h23=true
     # H2.3 changes the pre-decompression hook, with the B4.7c.1 payload profile.
     profile=pfe-b4.7c.1
@@ -34,7 +42,7 @@ if (( $# < 2 || $# > 3 )) ||
        $profile != pfe-b4.6c && $profile != pfe-b4.7a &&
        $profile != pfe-b4.7b && $profile != pfe-b4.7c && $profile != pfe-b4.7c.1 && $profile != reboot-hold ]]; then
     echo "Usage: $0 BUILD_DIR BUSYBOX_INITRAMFS_DIR [pfe-a1|pfe-axi-reset-test|pfe-b4.1|pfe-b4.2|pfe-b4.3|pfe-b4.4|pfe-b4.5a|pfe-b4.5b|pfe-b4.5b.1|pfe-h1|pfe-b4.6a|pfe-b4.6b|pfe-b4.6c|pfe-b4.7a|pfe-b4.7b|pfe-b4.7c|pfe-b4.7c.1|reboot-hold]" >&2
-    echo "       $0 BUILD_DIR {pfe-h2.3|smp2b-observe|smp3|smp4|smp5}" >&2
+    echo "       $0 BUILD_DIR {pfe-h2.3|smp2b-observe|smp3|smp4|smp5|smp6|smp6-diag}" >&2
     exit 2
 fi
 
@@ -187,6 +195,13 @@ pfe-b4.7a|pfe-b4.7b|pfe-b4.7c|pfe-b4.7c.1)
         image_stem=ds414j-smp5
         image_name='Linux DS414j SMP5'
     fi
+    if $smp6; then
+        image_stem=ds414j-$2
+        image_name='Linux DS414j SMP6'
+        if $smp_diag; then
+            image_name+=' diag'
+        fi
+    fi
     if [[ -n $mac || -n ${DS414J_SSH_PUBKEY:-} ]]; then
         image_stem+=-local
         image_name+=' local'
@@ -215,6 +230,12 @@ awk -v initramfs_dir="$initramfs_dir" -v busybox="$busybox" '
     $1 == "file" && $2 == "/bin/busybox" { $3 = busybox }
     { print }
 ' "$initramfs_dir/initramfs.list" > "$manifest_tmp"
+
+if $smp6; then
+    for script in sr6-console sr6-run sr6-preflight sr6-integrity sr6-net; do
+        printf 'file /bin/%s %s/%s 755 0 0\n' "$script" "$initramfs_dir" "$script" >> "$manifest_tmp"
+    done
+fi
 
 applets=(cat cttyhack dmesg ls mount ps setsid uname)
 if [[ $profile == pfe-b4.6a || $profile == pfe-b4.6b || $profile == pfe-b4.6c || $profile == pfe-b4.7a || $profile == pfe-b4.7b || $profile == pfe-b4.7c || $profile == pfe-b4.7c.1 ]]; then
@@ -355,8 +376,11 @@ if $smp3; then
     "$source_tree/scripts/config" --file "$build_dir/.config" \
         --enable SMP --set-val NR_CPUS 2 --disable HOTPLUG_CPU \
         --disable ARM_PSCI --disable CACHE_L2X0 --disable NEON \
-        --enable COMCERTO_DS414J_SMP3 --enable COMCERTO_DS414J_SMP2B \
+        --enable COMCERTO_DS414J_SMP3 \
         --set-str LOCALVERSION "-ds414j-smp3"
+fi
+if $smp3 && { ! $smp6 || $smp_diag; }; then
+    "$source_tree/scripts/config" --file "$build_dir/.config" --enable COMCERTO_DS414J_SMP2B
 fi
 if $smp4; then
     "$source_tree/scripts/config" --file "$build_dir/.config" \
@@ -369,7 +393,19 @@ if $smp5; then
         --enable ARM_ERRATA_743622 --enable ARM_ERRATA_751472 \
         --enable COMCERTO_DS414J_SMP5 --set-str LOCALVERSION "-ds414j-smp5"
 fi
+if $smp6; then
+    "$source_tree/scripts/config" --file "$build_dir/.config" \
+        --enable COMCERTO_DS414J_SMP6 --set-str LOCALVERSION "-ds414j-$2"
+fi
 "${kmake[@]}" olddefconfig
+if $smp6 && ! grep -qx 'CONFIG_COMCERTO_DS414J_SMP6=y' "$build_dir/.config"; then
+    echo "SMP6 requires the Copy HIF DMA mapping guard." >&2
+    exit 1
+fi
+if $smp3 && { ! $smp6 || $smp_diag; } && ! grep -qx 'CONFIG_COMCERTO_DS414J_SMP2B=y' "$build_dir/.config"; then
+    echo "Cannot enable the historical DS414j SMP probes." >&2
+    exit 1
+fi
 if $smp5 && ! grep -qx 'CONFIG_COMCERTO_DS414J_SMP5=y' "$build_dir/.config"; then
     echo "Cannot enable the DS414j Cortex-A9 verified errata profile." >&2
     exit 1
@@ -379,7 +415,7 @@ if $smp4 && ! grep -qx 'CONFIG_COMCERTO_DS414J_SMP4=y' "$build_dir/.config"; the
     exit 1
 fi
 if $smp3; then
-    for option in SMP COMCERTO_DS414J_SMP3 COMCERTO_DS414J_SMP2B ARM_ERRATA_754322 ARM_ERRATA_764369; do
+    for option in SMP COMCERTO_DS414J_SMP3 ARM_ERRATA_754322 ARM_ERRATA_764369; do
         if ! grep -qx "CONFIG_${option}=y" "$build_dir/.config"; then
             echo "SMP3 requires $option." >&2
             exit 1

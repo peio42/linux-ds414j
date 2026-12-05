@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+
+export PS1='syno-ram# '
+printf '%s\n' 'SR6 INITRAMFS CONSOLE'
+exec /bin/busybox setsid /bin/busybox cttyhack /bin/busybox sh -i

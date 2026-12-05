@@ -1,0 +1,13 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Run a foreground command and frame its exit status for the serial client.
+
+[ "$#" -eq 3 ] || exit 2
+[ "${#1}" -eq 12 ] && [ "${#2}" -eq 12 ] || exit 2
+case "$1$2" in
+    *[!0-9a-f]*) exit 2 ;;
+esac
+/bin/busybox sh -c "$3"
+rc=$?
+printf '\n@SR6:%s%s RC=%d@\n' "$1" "$2" "$rc"
+exit "$rc"

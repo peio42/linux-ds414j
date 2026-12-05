@@ -1,0 +1,102 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+
+set -eu
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+peer=192.0.2.2
+saved=/tmp/sr6-irq-affinity
+
+fail()
+{
+    printf 'SR6 NET FAIL %s\n' "$*" >&2
+    exit 1
+}
+
+irq()
+{
+    awk '/ds414j-pfe-copy/ { irq=$1; sub(/:$/, "", irq); n++ }
+        END { if (n != 1 || irq !~ /^[0-9]+$/) exit 1; print irq }' /proc/interrupts
+}
+
+counts()
+{
+    awk -v irq="$1:" '$1 == irq && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ {
+        print $2, $3; found=1
+    } END { exit !found }' /proc/interrupts
+}
+
+snapshot()
+{
+    /usr/bin/ip -d link show dev eth0
+    /usr/sbin/ethtool eth0
+    /usr/sbin/ethtool -S eth0
+    cat /proc/net/dev /proc/interrupts
+}
+
+case "${1:-}" in
+    link)
+        for i in $(seq 1 12); do
+            [ "$(cat /sys/class/net/eth0/carrier)" -eq 1 ] && break
+            sleep 1
+        done
+        [ "$(cat /sys/class/net/eth0/carrier)" -eq 1 ] || fail carrier
+        snapshot
+        ;;
+    snapshot)
+        snapshot
+        ;;
+    baseline|cpu0|cpu1)
+        number=$(irq) || fail irq
+        dir=/proc/irq/$number
+        if [ "$1" = baseline ]; then
+            [ ! -e "$saved" ] || fail saved-affinity-exists
+            affinity=$(cat "$dir/smp_affinity_list")
+            printf '%s %s\n' "$number" "$affinity" >"$saved"
+        else
+            [ -s "$saved" ] || fail missing-saved-affinity
+            read -r original_irq original_affinity <"$saved"
+            [ "$number" = "$original_irq" ] || fail changed-irq
+            target=${1#cpu}
+            client=$((1 - target))
+            printf '%s\n' "$target" >"$dir/smp_affinity_list"
+            [ "$(cat "$dir/effective_affinity_list")" = "$target" ] ||
+                fail "effective IRQ placement for CPU$target"
+        fi
+        printf 'SR6 IRQ %s requested=%s effective=%s\n' "$number" \
+            "$(cat "$dir/smp_affinity_list")" "$(cat "$dir/effective_affinity_list")"
+        snapshot
+        before=$(counts "$number") || fail IRQ-before
+        mode=$1
+        set -- /usr/bin/iperf3 -c "$peer" -p 5201 --bidir -t 10
+        if [ "$mode" = baseline ]; then
+            timeout -k 2 25 "$@"
+        else
+            timeout -k 2 25 taskset -c "$client" "$@"
+            [ "$(cat "$dir/effective_affinity_list")" = "$target" ] ||
+                fail "IRQ placement after load"
+        fi
+        after=$(counts "$number") || fail IRQ-after
+        snapshot
+        printf 'SR6 IRQ counts before=%s after=%s\n' "$before" "$after"
+        awk -v before="$before" -v after="$after" -v mode="$mode" '
+            BEGIN {
+                split(before,b); split(after,a);
+                d0=a[1]-b[1]; d1=a[2]-b[2];
+                printf "SR6 IRQ delta CPU0=%d CPU1=%d\n", d0,d1;
+                exit !(d0>=0 && d1>=0 && ((mode=="baseline" && d0+d1>0) ||
+                                        (mode=="cpu0" && d0>0) || (mode=="cpu1" && d1>0)))
+            }' || fail IRQ-progress
+        printf 'SR6 NET PASS %s\n' "$mode"
+        ;;
+    restore)
+        number=$(irq) || fail irq
+        read -r original_irq original_affinity <"$saved"
+        [ "$number" = "$original_irq" ] || fail changed-irq
+        printf '%s\n' "$original_affinity" >"/proc/irq/$number/smp_affinity_list"
+        [ "$(cat "/proc/irq/$number/smp_affinity_list")" = "$original_affinity" ] ||
+            fail restore-affinity
+        cat "/proc/irq/$number/effective_affinity_list"
+        rm "$saved"
+        ;;
+    *) fail 'expected link, snapshot, baseline, cpu0, cpu1 or restore' ;;
+esac

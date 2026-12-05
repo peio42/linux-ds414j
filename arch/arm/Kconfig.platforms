@@ -140,6 +140,15 @@ config COMCERTO_DS414J_SMP5
 	  exception recovery and a per-core readback on DS414j Cortex-A9 r2p1.
 	  Refuse secondary bring-up if either core cannot confirm the mask.
 
+config COMCERTO_DS414J_SMP6
+	bool "DS414j SMP Copy HIF DMA mapping guard"
+	depends on COMCERTO_DS414J_SMP5 && COMCERTO_PFE_B4_7C_1
+	depends on ARM_DMA_MEM_BUFFERABLE
+	help
+	  Verify the short-descriptor mappings of the Copy HIF allocations
+	  before publishing them to the PFE. Use compact SMP boot traces
+	  unless the historical SMP observation profile is also selected.
+
 config COMCERTO_DS414J_SMP2B
 	bool "Observe DS414j CPU0 and fabric during the H2.3 boot"
 	depends on COMCERTO_PFE_H2_3 && (!SMP || COMCERTO_DS414J_SMP3)

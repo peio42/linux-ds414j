@@ -81,7 +81,7 @@ static void __init ds414j_smp4_init_cpus(void)
 	ds414j_smp_scu_select();
 }
 
-static void ds414j_smp4_report_trace(void)
+static void ds414j_smp4_report_trace(bool detail)
 {
 	const struct ds414j_secondary_trace *trace = __va(DS414J_SECONDARY_TRACE);
 	u32 stage;
@@ -92,6 +92,11 @@ static void ds414j_smp4_report_trace(void)
 	dsb(sy);
 	stage = READ_ONCE(trace->stage);
 	dsb(sy);
+	if (!detail) {
+		pr_info("SMP4 CPU1 trace: stage=%u generic_c=%u\n",
+			stage, READ_ONCE(reached_c));
+		return;
+	}
 	pr_info("SMP4 CPU1 trace: stage=%u MPIDR=%08x MIDR=%08x SCTLR=%08x generic_c=%u\n",
 		stage, READ_ONCE(trace->mpidr),
 		READ_ONCE(trace->midr), READ_ONCE(trace->sctlr), READ_ONCE(reached_c));
@@ -185,13 +190,13 @@ static int ds414j_smp4_boot_cpu(unsigned int cpu, struct task_struct *idle)
 
 	/* From this point, a failed readback cannot establish that CPU1 stayed reset. */
 	if (!ds414j_smp4_transition(map, A9DP_RESET, CPU1_RESET, reset & ~CPU1_RESET)) {
-		ds414j_smp4_report_trace();
+		ds414j_smp4_report_trace(true);
 		panic("SMP4 CPU1 release ambiguous (reset); preserve secondary context");
 	}
 	pr_info("SMP4 CPU1 reset released: reset=%08x\n", reset & ~(unsigned int)CPU1_RESET);
 	if (!ds414j_smp4_transition(map, A9DP_POWER, CPU1_CLAMP, power) ||
 	    !ds414j_smp4_transition(map, A9DP_CLOCK, CPU1_CLOCK, clock)) {
-		ds414j_smp4_report_trace();
+		ds414j_smp4_report_trace(true);
 		panic("SMP4 CPU1 release ambiguous (clamp/clock); preserve secondary context");
 	}
 	return 0;
@@ -209,7 +214,7 @@ static void ds414j_smp4_secondary_init(unsigned int cpu)
 
 static void ds414j_smp4_timeout(unsigned int cpu)
 {
-	ds414j_smp4_report_trace();
+	ds414j_smp4_report_trace(true);
 #ifdef CONFIG_COMCERTO_DS414J_SMP5
 	ds414j_a9_report(cpu, true);
 #endif
@@ -249,14 +254,17 @@ static DECLARE_WORK(ds414j_smp4_cpu1_work, ds414j_smp4_sample_cpu1);
 
 static int __init ds414j_smp4_late(void)
 {
+	bool detail = !IS_ENABLED(CONFIG_COMCERTO_DS414J_SMP6) ||
+		      IS_ENABLED(CONFIG_COMCERTO_DS414J_SMP2B);
+
 #ifdef CONFIG_COMCERTO_DS414J_SMP5
 	if (!attempted)
 		ds414j_a9_report(0, false);
 #endif
 	if (vector_published) {
-		ds414j_smp4_report_trace();
+		ds414j_smp4_report_trace(detail || !cpu_online(1));
 		pr_info("SMP4 CPU1 online=%u\n", cpu_online(1));
-		if (cpu_online(1))
+		if (detail && cpu_online(1))
 			schedule_work_on(1, &ds414j_smp4_cpu1_work);
 	}
 	return 0;

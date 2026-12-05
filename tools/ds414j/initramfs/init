@@ -11,6 +11,10 @@ export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 
 /bin/busybox hostname syno-rebirth
 
+if [ -x /bin/sr6-console ]; then
+    exec /bin/sr6-console
+fi
+
 echo
 echo "================================"
 echo "    Syno Rebirth - initramfs"
