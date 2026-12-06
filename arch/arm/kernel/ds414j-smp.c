@@ -7,14 +7,19 @@
 #include <linux/panic.h>
 #include <linux/regmap.h>
 #include <linux/smp.h>
+#ifdef CONFIG_SYNOLOGY_DS414J_BOOT_DIAGNOSTICS
 #include <linux/workqueue.h>
+#endif
 
 #include <asm/barrier.h>
 #include <asm/cacheflush.h>
 #include <asm/cputype.h>
-#include <asm/ds414j-smp2b.h>
-#include <asm/ds414j-smp4.h>
-#include <asm/ds414j-smp5.h>
+#include <asm/comcerto2000.h>
+#ifdef CONFIG_SYNOLOGY_DS414J_BOOT_DIAGNOSTICS
+#include <asm/ds414j-boot-diagnostics.h>
+#endif
+#include <asm/ds414j-smp.h>
+#include <asm/ds414j-a9-errata.h>
 #include <asm/smp.h>
 #include <asm/smp_plat.h>
 
@@ -36,7 +41,6 @@ struct ds414j_secondary_trace {
 
 static bool attempted, vector_published, reached_c;
 
-#ifdef CONFIG_COMCERTO_DS414J_SMP5
 struct ds414j_a9_record {
 	u32 status, midr, mpidr, before, after, fault_pc;
 } __aligned(DS414J_A9_RECORD_SIZE);
@@ -74,14 +78,13 @@ static bool ds414j_a9_report(unsigned int cpu, bool remote)
 		DS414J_A9_REQUIRED, READ_ONCE(record->fault_pc));
 	return valid;
 }
-#endif
 
-static void __init ds414j_smp4_init_cpus(void)
+static void __init ds414j_smp_init_cpus(void)
 {
 	ds414j_smp_scu_select();
 }
 
-static void ds414j_smp4_report_trace(bool detail)
+static void ds414j_smp_report_trace(bool detail)
 {
 	const struct ds414j_secondary_trace *trace = __va(DS414J_SECONDARY_TRACE);
 	u32 stage;
@@ -102,7 +105,7 @@ static void ds414j_smp4_report_trace(bool detail)
 		READ_ONCE(trace->midr), READ_ONCE(trace->sctlr), READ_ONCE(reached_c));
 }
 
-static bool ds414j_smp4_ddr_ready(void)
+static bool ds414j_smp_ddr_ready(void)
 {
 	struct device_node *node;
 	const void *low = __va(0);
@@ -119,7 +122,7 @@ static bool ds414j_smp4_ddr_ready(void)
 	    !virt_addr_valid(low) || !PageReserved(virt_to_page(low)))
 		return false;
 
-	gpio = ioremap(SMP2B_GPIO_BASE + 0x34, sizeof(u32));
+	gpio = ioremap(COMCERTO_GPIO_BASE + 0x34, sizeof(u32));
 	if (!gpio)
 		return false;
 	misc = readl(gpio);
@@ -127,7 +130,7 @@ static bool ds414j_smp4_ddr_ready(void)
 	return misc != U32_MAX && (misc & DDR_REMAP_DISABLE);
 }
 
-static bool ds414j_smp4_transition(struct regmap *map, u32 reg, u32 mask,
+static bool ds414j_smp_transition(struct regmap *map, u32 reg, u32 mask,
 				  u32 expected)
 {
 	unsigned int readback;
@@ -138,7 +141,7 @@ static bool ds414j_smp4_transition(struct regmap *map, u32 reg, u32 mask,
 	return !regmap_read(map, reg, &readback) && readback == expected;
 }
 
-static int ds414j_smp4_boot_cpu(unsigned int cpu, struct task_struct *idle)
+static int ds414j_smp_boot_cpu(unsigned int cpu, struct task_struct *idle)
 {
 	const size_t size = ds414j_secondary_vector_end - ds414j_secondary_vector;
 	const phys_addr_t target = __pa_symbol(secondary_startup_arm);
@@ -151,13 +154,11 @@ static int ds414j_smp4_boot_cpu(unsigned int cpu, struct task_struct *idle)
 		return -EINVAL;
 	attempted = true;
 
-#ifdef CONFIG_COMCERTO_DS414J_SMP5
 	if (!ds414j_a9_report(0, false))
 		return -EIO;
 	__sync_cache_range_w(&ds414j_a9_records[1], DS414J_A9_RECORD_SIZE);
-#endif
 
-	if (!ds414j_smp_scu_ready() || !ds414j_smp4_ddr_ready() ||
+	if (!ds414j_smp_scu_ready() || !ds414j_smp_ddr_ready() ||
 	    size > DS414J_SECONDARY_TRACE || (target & 3) || target > U32_MAX) {
 		pr_err("SMP4 CPU1 refused: SCU, low DDR or vector precondition\n");
 		return -EIO;
@@ -189,89 +190,86 @@ static int ds414j_smp4_boot_cpu(unsigned int cpu, struct task_struct *idle)
 		&target, DS414J_SECONDARY_TRACE);
 
 	/* From this point, a failed readback cannot establish that CPU1 stayed reset. */
-	if (!ds414j_smp4_transition(map, A9DP_RESET, CPU1_RESET, reset & ~CPU1_RESET)) {
-		ds414j_smp4_report_trace(true);
+	if (!ds414j_smp_transition(map, A9DP_RESET, CPU1_RESET, reset & ~CPU1_RESET)) {
+		ds414j_smp_report_trace(true);
 		panic("SMP4 CPU1 release ambiguous (reset); preserve secondary context");
 	}
 	pr_info("SMP4 CPU1 reset released: reset=%08x\n", reset & ~(unsigned int)CPU1_RESET);
-	if (!ds414j_smp4_transition(map, A9DP_POWER, CPU1_CLAMP, power) ||
-	    !ds414j_smp4_transition(map, A9DP_CLOCK, CPU1_CLOCK, clock)) {
-		ds414j_smp4_report_trace(true);
+	if (!ds414j_smp_transition(map, A9DP_POWER, CPU1_CLAMP, power) ||
+	    !ds414j_smp_transition(map, A9DP_CLOCK, CPU1_CLOCK, clock)) {
+		ds414j_smp_report_trace(true);
 		panic("SMP4 CPU1 release ambiguous (clamp/clock); preserve secondary context");
 	}
 	return 0;
 }
 
-static void ds414j_smp4_secondary_init(unsigned int cpu)
+static void ds414j_smp_secondary_init(unsigned int cpu)
 {
-#ifdef CONFIG_COMCERTO_DS414J_SMP5
 	if (cpu == 1 && !ds414j_a9_report(cpu, false))
 		panic("SMP5 CPU1 errata precondition failed; no online transition");
-#endif
 	if (cpu == 1)
 		WRITE_ONCE(reached_c, true);
 }
 
-static void ds414j_smp4_timeout(unsigned int cpu)
+static void ds414j_smp_timeout(unsigned int cpu)
 {
-	ds414j_smp4_report_trace(true);
-#ifdef CONFIG_COMCERTO_DS414J_SMP5
+	ds414j_smp_report_trace(true);
 	ds414j_a9_report(cpu, true);
-#endif
 	/* Do not return into __cpu_up(): a late CPU may still use secondary_data. */
 	panic("SMP4 CPU%u startup timed out; preserve secondary context, no retry", cpu);
 }
 
-static const struct smp_operations ds414j_smp4_ops __initconst = {
-	.smp_init_cpus = ds414j_smp4_init_cpus,
-	.smp_boot_secondary = ds414j_smp4_boot_cpu,
-	.smp_secondary_init = ds414j_smp4_secondary_init,
-	.smp_secondary_timeout = ds414j_smp4_timeout,
+static const struct smp_operations ds414j_smp_ops __initconst = {
+	.smp_init_cpus = ds414j_smp_init_cpus,
+	.smp_boot_secondary = ds414j_smp_boot_cpu,
+	.smp_secondary_init = ds414j_smp_secondary_init,
+	.smp_secondary_timeout = ds414j_smp_timeout,
 };
-CPU_METHOD_OF_DECLARE(ds414j_smp4, "synology,ds414j-smp", &ds414j_smp4_ops);
+CPU_METHOD_OF_DECLARE(ds414j_smp, "synology,ds414j-smp", &ds414j_smp_ops);
 
-static void ds414j_smp4_sample_cpu1(struct work_struct *work)
+#ifdef CONFIG_SYNOLOGY_DS414J_BOOT_DIAGNOSTICS
+static void ds414j_smp_sample_cpu1(struct work_struct *work)
 {
-	void __iomem *priv = ioremap(SMP2B_PRIV_BASE, 0x1000);
-	struct smp2b_sample s = {};
+	void __iomem *priv = ioremap(COMCERTO_PRIV_BASE, 0x1000);
+	struct boot_diag_sample s = {};
 	unsigned int cpu;
 
 	if (!priv)
 		return;
 	cpu = get_cpu();
-	smp2b_read_cpu(&s);
+	boot_diag_read_cpu(&s);
 	s.gicc_ctrl = readl_relaxed(priv + 0x100);
 	s.gicc_pmr = readl_relaxed(priv + 0x104);
 	s.gt_ctrl = readl_relaxed(priv + 0x208);
-	SMP2B_READ_GT(&s, readl_relaxed, priv);
+	BOOT_DIAG_READ_GT(&s, readl_relaxed, priv);
 	put_cpu();
 	iounmap(priv);
 	pr_info("SMP4 CPU%u sample: MIDR=%08x MPIDR=%08x ACTLR=%08x SCTLR=%08x GICC_CTLR=%08x PMR=%08x GT_CTRL=%08x GT=%08x%08x valid=%u\n",
 		cpu, s.midr, s.mpidr, s.actlr, s.sctlr, s.gicc_ctrl, s.gicc_pmr,
 		s.gt_ctrl, s.gt_hi, s.gt_lo, s.gt_valid);
 }
-static DECLARE_WORK(ds414j_smp4_cpu1_work, ds414j_smp4_sample_cpu1);
+static DECLARE_WORK(ds414j_smp_cpu1_work, ds414j_smp_sample_cpu1);
+#endif
 
-static int __init ds414j_smp4_late(void)
+static int __init ds414j_smp_late(void)
 {
-	bool detail = !IS_ENABLED(CONFIG_COMCERTO_DS414J_SMP6) ||
-		      IS_ENABLED(CONFIG_COMCERTO_DS414J_SMP2B);
-
-#ifdef CONFIG_COMCERTO_DS414J_SMP5
 	if (!attempted)
 		ds414j_a9_report(0, false);
-#endif
 	if (vector_published) {
-		ds414j_smp4_report_trace(detail || !cpu_online(1));
+		ds414j_smp_report_trace(!cpu_online(1));
 		pr_info("SMP4 CPU1 online=%u\n", cpu_online(1));
-		if (detail && cpu_online(1))
-			schedule_work_on(1, &ds414j_smp4_cpu1_work);
+#ifdef CONFIG_SYNOLOGY_DS414J_BOOT_DIAGNOSTICS
+		if (cpu_online(1)) {
+			ds414j_smp_report_trace(true);
+			schedule_work_on(1, &ds414j_smp_cpu1_work);
+		}
+#endif
 	}
 	return 0;
 }
-late_initcall(ds414j_smp4_late);
+late_initcall(ds414j_smp_late);
 
-bool ds414j_smp4_restart_prepare(void)
+bool ds414j_smp_restart_prepare(void)
 {
 	u32 *low = __va(0);
 

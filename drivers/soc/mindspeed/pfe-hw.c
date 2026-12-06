@@ -465,7 +465,6 @@ int comcerto_pfe_hw_check_pools(struct comcerto_pfe *pfe)
 	return 0;
 }
 
-#ifdef CONFIG_COMCERTO_PFE_B4_5A
 static const struct pfe_reg pe_controls[] = {
 	{ UTIL + CORE_CTRL, CORE_ENABLE },
 	{ TMU + TMU_TX_CTRL, GENMASK(PFE_TMU_COUNT - 1, 0) },
@@ -580,9 +579,7 @@ int comcerto_pfe_hw_observe_pools(struct comcerto_pfe *pfe, bool expect_full)
 	}
 	return ret;
 }
-#endif
 
-#ifdef CONFIG_COMCERTO_PFE_HIF_ACTIVE
 static bool pfe_pool_full(void __iomem *base, unsigned int count)
 {
 	return readl(base + BMU_REM_BUF_CNT) == count && !readl(base + BMU_BUF_CNT) &&
@@ -642,4 +639,3 @@ int comcerto_pfe_hw_copy_gpi(struct comcerto_pfe *pfe, bool host, bool enable)
 
 	return pfe_set_engine(pfe, reg, enable ? CORE_ENABLE : 0);
 }
-#endif

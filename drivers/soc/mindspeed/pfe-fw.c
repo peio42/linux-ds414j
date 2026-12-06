@@ -375,7 +375,6 @@ MODULE_FIRMWARE(FW_DIR "class.elf");
 MODULE_FIRMWARE(FW_DIR "tmu.elf");
 MODULE_FIRMWARE(FW_DIR "util.elf");
 
-#ifdef CONFIG_COMCERTO_PFE_B4_5A
 static u32 pfe_fw_read_dmem_word(struct comcerto_pfe *pfe,
 				const struct pfe_fw_target *target,
 				unsigned int core, u32 addr)
@@ -413,4 +412,3 @@ void comcerto_pfe_fw_sample_status(struct comcerto_pfe *pfe,
 		}
 	}
 }
-#endif

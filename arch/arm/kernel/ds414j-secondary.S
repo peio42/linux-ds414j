@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-#include <asm/ds414j-smp4.h>
+#include <asm/ds414j-smp.h>
 #include <linux/linkage.h>
 
 	.section .rodata.ds414j_secondary_vector, "a"

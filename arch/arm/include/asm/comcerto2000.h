@@ -1,0 +1,11 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+#ifndef __ASM_ARM_COMCERTO2000_H
+#define __ASM_ARM_COMCERTO2000_H
+
+#define COMCERTO_CLK_BASE	0x904b0000
+#define COMCERTO_GPIO_BASE	0x90470000
+#define COMCERTO_PRIV_BASE	0xfff00000
+#define COMCERTO_GICD_BASE	0xfff01000
+#define COMCERTO_L2_BASE	0xfff10000
+
+#endif

@@ -129,9 +129,9 @@ static int pfe_pe_stop(struct comcerto_pfe *pfe)
 	ret = comcerto_pfe_hw_check_pe(pfe, false);
 	if (ret)
 		return ret;
-	if (IS_ENABLED(CONFIG_COMCERTO_PFE_HIF_ACTIVE) && pfe->copy_stop_failed)
+	if (pfe->copy_stop_failed)
 		return -EIO;
-	if (IS_ENABLED(CONFIG_COMCERTO_PFE_HIF_ACTIVE) && comcerto_pfe_hif_was_active(pfe))
+	if (comcerto_pfe_hif_was_active(pfe))
 		ret = comcerto_pfe_hif_verify_closed(pfe);
 	else
 		ret = pfe_pe_check_isolation(pfe);
@@ -148,7 +148,7 @@ static int pfe_pe_stop(struct comcerto_pfe *pfe)
 		return ret;
 	comcerto_pfe_hw_observe_pools(pfe, false);
 
-	if (IS_ENABLED(CONFIG_COMCERTO_PFE_HIF_ACTIVE) && comcerto_pfe_hif_was_active(pfe))
+	if (comcerto_pfe_hif_was_active(pfe))
 		return 0;
 	return comcerto_pfe_hif_detach(pfe);
 }
@@ -169,10 +169,10 @@ void comcerto_pfe_pe_stop(struct comcerto_pfe *pfe)
 
 	/* Observed quiescence is not proof of completed bus transactions. */
 	pfe->pe_stopped = true;
-	if (IS_ENABLED(CONFIG_COMCERTO_PFE_HIF_ACTIVE) && comcerto_pfe_hif_was_active(pfe))
+	if (comcerto_pfe_hif_was_active(pfe))
 		dev_info(pfe->dev,
 			 "%s shutdown PASS: Copy, PE and BMU disabled; BDP and DMA retained until reset\n",
-			 IS_ENABLED(CONFIG_COMCERTO_PFE_B4_6B) ? PFE_NET_PROFILE : "B4.5b");
+			 PFE_NET_PROFILE);
 	else
 		dev_info(pfe->dev, "B4.5a shutdown PASS: PE and BMU disabled, HIF detached, DMA retained until reset\n");
 }

@@ -6,8 +6,8 @@
 #include <linux/reboot.h>
 #include <linux/serial_reg.h>
 
-#ifdef CONFIG_COMCERTO_DS414J_SMP4
-#include <asm/ds414j-smp4.h>
+#ifdef CONFIG_SYNOLOGY_DS414J_SMP
+#include <asm/ds414j-smp.h>
 #endif
 
 #define DS414J_REBOOT_CMD	0x43
@@ -20,8 +20,8 @@ static int ds414j_restart(struct sys_off_data *data)
 	void __iomem *lsr = uart + UART_LSR * DS414J_UART_STRIDE;
 	u32 status;
 
-#ifdef CONFIG_COMCERTO_DS414J_SMP4
-	if (!ds414j_smp4_restart_prepare())
+#ifdef CONFIG_SYNOLOGY_DS414J_SMP
+	if (!ds414j_smp_restart_prepare())
 		return NOTIFY_STOP;
 #endif
 

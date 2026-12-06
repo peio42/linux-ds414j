@@ -9,13 +9,11 @@
 #include <linux/skbuff.h>
 #include <linux/slab.h>
 
-#ifdef CONFIG_COMCERTO_DS414J_SMP6
 #include <linux/dma-map-ops.h>
 #include <linux/mm.h>
 
 #include <asm/cp15.h>
 #include <asm/pgtable.h>
-#endif
 
 #include "pfe.h"
 
@@ -39,7 +37,7 @@
 
 #define PFE_HIF_BUFFER_BYTES	SZ_2K
 #define PFE_HIF_BD_ALIGN		16
-#define PFE_HIF_BD_IRQ		(IS_ENABLED(CONFIG_COMCERTO_PFE_B4_6C) ? BIT(17) : 0)
+#define PFE_HIF_BD_IRQ		BIT(17)
 #define PFE_HIF_BD_RX		BIT(20)
 #define PFE_HIF_BD_OWN		BIT(31)
 #define PFE_HIF_BD_LEN		GENMASK(15, 0)
@@ -118,7 +116,6 @@ static int pfe_hif_ring_alloc(struct device *dev, struct pfe_hif_ring *ring)
 	return 0;
 }
 
-#ifdef CONFIG_COMCERTO_DS414J_SMP6
 struct pfe_hif_mapping {
 	unsigned long start;
 	dma_addr_t dma;
@@ -223,7 +220,6 @@ static int pfe_hif_check_mappings(struct device *dev, const struct pfe_hif *hif)
 		dev_info(dev, "SMP6 DMA PASS: four Copy allocations NC before BDP\n");
 	return ret;
 }
-#endif
 
 static void pfe_hif_ring_free(struct device *dev, struct pfe_hif_ring *ring)
 {
@@ -357,11 +353,9 @@ int comcerto_pfe_hif_prepare(struct comcerto_pfe *pfe)
 	if (ret)
 		return ret;
 
-#ifdef CONFIG_COMCERTO_DS414J_SMP6
 	ret = pfe_hif_check_mappings(dev, hif);
 	if (ret)
 		return ret;
-#endif
 
 	pfe_hif_ring_init(&hif->rx, rx_ctrl);
 	pfe_hif_ring_init(&hif->tx, 0);
@@ -435,7 +429,6 @@ void comcerto_pfe_hif_release(struct comcerto_pfe *pfe)
 }
 
 
-#ifdef CONFIG_COMCERTO_PFE_HIF_ACTIVE
 static int pfe_hif_set_channel(struct comcerto_pfe *pfe, unsigned int reg, bool enable)
 {
 	void __iomem *ctrl = pfe->cbus + HIF_COPY + reg;
@@ -470,11 +463,6 @@ int comcerto_pfe_hif_arm_rx(struct comcerto_pfe *pfe, unsigned int count)
 
 	hif->rx_slots = count;
 	hif->dma_attempted = true;
-	if (IS_ENABLED(CONFIG_COMCERTO_PFE_B4_5B_1)) {
-		memset(hif->rx.buffers, PFE_HIF_RX_SENTINEL, count * PFE_HIF_BUFFER_BYTES);
-		dev_info(pfe->dev, "B4.5b.1 RX sentinel=%02x in %u buffers of %u bytes\n",
-			 PFE_HIF_RX_SENTINEL, count, PFE_HIF_BUFFER_BYTES);
-	}
 	dma_wmb();
 	for (i = 0; i < count; i++)
 		WRITE_ONCE(hif->rx.desc[i].ctrl, cpu_to_le32(ctrl));
@@ -494,7 +482,6 @@ int comcerto_pfe_hif_stop_rx(struct comcerto_pfe *pfe)
 }
 
 /* Callers serialize each ring and hold received data until recycle. */
-#ifdef CONFIG_COMCERTO_PFE_B4_7C
 bool comcerto_pfe_hif_ether_len_valid(const void *data, size_t len)
 {
 	if (len < ETH_HLEN || len > VLAN_ETH_FRAME_LEN)
@@ -507,14 +494,13 @@ bool comcerto_pfe_hif_ether_len_valid(const void *data, size_t len)
 	       !eth_type_vlan(get_unaligned((const __be16 *)((const u8 *)data +
 							     2 * ETH_ALEN + VLAN_HLEN)));
 }
-#endif
 
 static void *pfe_hif_tx_buffer(struct pfe_hif *hif, size_t len)
 {
 	struct pfe_hif_desc *desc = &hif->tx.desc[hif->tx_head];
 
 	if (!hif->dma_attempted || len < ETH_HLEN ||
-	    len > (IS_ENABLED(CONFIG_COMCERTO_PFE_B4_7C) ? VLAN_ETH_FRAME_LEN : ETH_FRAME_LEN))
+	    len > VLAN_ETH_FRAME_LEN)
 		return ERR_PTR(-EINVAL);
 	if (hif->tx_pending == PFE_HIF_RING_COUNT)
 		return ERR_PTR(-EBUSY);
@@ -535,18 +521,12 @@ static int pfe_hif_tx_publish(struct comcerto_pfe *pfe, struct pfe_hif_header *h
 
 	*header = (struct pfe_hif_header){ .port = port };
 	memset((u8 *)(header + 1) + len, 0, wire_len - len);
-	if (IS_ENABLED(CONFIG_COMCERTO_PFE_B4_5B_1))
-		print_hex_dump(KERN_INFO, "B4.5b.1 TX HIF: ", DUMP_PREFIX_OFFSET,
-			       16, 1, header, sizeof(*header) + wire_len, false);
 
 	hif->tx_bytes[hif->tx_head] = len;
 	WRITE_ONCE(desc->status, 0);
 	dma_wmb();
 	WRITE_ONCE(desc->ctrl, cpu_to_le32(ctrl));
 	dma_wmb();
-	if (IS_ENABLED(CONFIG_COMCERTO_PFE_B4_5B))
-		dev_info(pfe->dev, "B4.5b TX submitted BD=%u CTRL=%08x port=%u frame=%u\n",
-			 hif->tx_head, ctrl, port, wire_len);
 	hif->tx_head = (hif->tx_head + 1) % PFE_HIF_RING_COUNT;
 	hif->tx_pending++;
 	return pfe_hif_set_channel(pfe, HIF_TX_CTRL, true);
@@ -565,7 +545,6 @@ int comcerto_pfe_hif_tx_submit(struct comcerto_pfe *pfe, u8 port,
 	return pfe_hif_tx_publish(pfe, header, port, len);
 }
 
-#ifdef CONFIG_COMCERTO_PFE_B4_6B
 int comcerto_pfe_hif_tx_skb(struct comcerto_pfe *pfe, const struct sk_buff *skb)
 {
 	struct pfe_hif_header *header = pfe_hif_tx_buffer(pfe->hif, skb->len);
@@ -574,12 +553,10 @@ int comcerto_pfe_hif_tx_skb(struct comcerto_pfe *pfe, const struct sk_buff *skb)
 		return PTR_ERR(header);
 	if (skb_copy_bits(skb, 0, header + 1, skb->len))
 		return -EINVAL;
-	if (IS_ENABLED(CONFIG_COMCERTO_PFE_B4_7C) &&
-	    !comcerto_pfe_hif_ether_len_valid(header + 1, skb->len))
+	if (!comcerto_pfe_hif_ether_len_valid(header + 1, skb->len))
 		return -EINVAL;
 	return pfe_hif_tx_publish(pfe, header, 0, skb->len);
 }
-#endif
 
 unsigned int comcerto_pfe_hif_tx_pending(struct comcerto_pfe *pfe)
 {
@@ -601,9 +578,6 @@ int comcerto_pfe_hif_tx_complete(struct comcerto_pfe *pfe, unsigned int *bytes)
 	status = le32_to_cpu(READ_ONCE(desc->status));
 	if (bytes)
 		*bytes = hif->tx_bytes[hif->tx_tail];
-	if (IS_ENABLED(CONFIG_COMCERTO_PFE_B4_5B))
-		dev_info(pfe->dev, "B4.5b TX completed BD=%u CTRL=%08x STATUS=%08x\n",
-			 hif->tx_tail, ctrl, status);
 	WRITE_ONCE(desc->status, 0);
 	WRITE_ONCE(desc->ctrl, 0);
 	hif->tx_tail = (hif->tx_tail + 1) % PFE_HIF_RING_COUNT;
@@ -658,13 +632,10 @@ int comcerto_pfe_hif_rx_recycle(struct comcerto_pfe *pfe)
 	dma_wmb();
 	WRITE_ONCE(desc->ctrl, cpu_to_le32(ctrl));
 	dma_wmb();
-	if (IS_ENABLED(CONFIG_COMCERTO_PFE_B4_5B))
-		dev_info(pfe->dev, "B4.5b RX recycled BD=%u CTRL=%08x\n", hif->rx_next, ctrl);
 	hif->rx_next = (hif->rx_next + 1) % PFE_HIF_RING_COUNT;
 	return pfe_hif_set_channel(pfe, HIF_RX_CTRL, true);
 }
 
-#ifdef CONFIG_COMCERTO_PFE_B4_6C
 #define HIF_IRQ_ENABLE	(PFE_HIF_IRQ_SUMMARY | PFE_HIF_IRQ_RX_PKT | PFE_HIF_IRQ_TX_PKT)
 #define HIF_IRQ_SOURCES	GENMASK(4, 0)
 
@@ -685,7 +656,6 @@ bool comcerto_pfe_hif_rx_ready(struct comcerto_pfe *pfe)
 	       !(le32_to_cpu(READ_ONCE(hif->rx.desc[hif->rx_next].ctrl)) & PFE_HIF_BD_OWN);
 }
 
-#ifdef CONFIG_COMCERTO_PFE_B4_7A
 /* Sample the contiguous CPU-owned run. DMA can progress during the sample. */
 unsigned int comcerto_pfe_hif_rx_ready_count(struct comcerto_pfe *pfe)
 {
@@ -699,7 +669,6 @@ unsigned int comcerto_pfe_hif_rx_ready_count(struct comcerto_pfe *pfe)
 	}
 	return count;
 }
-#endif
 
 u32 comcerto_pfe_hif_irq_status(struct comcerto_pfe *pfe)
 {
@@ -724,7 +693,6 @@ int comcerto_pfe_hif_irq_set(struct comcerto_pfe *pfe, bool enable)
 	writel(value, mask);
 	return readl(mask) == value ? 0 : -EIO;
 }
-#endif
 
 bool comcerto_pfe_hif_was_active(struct comcerto_pfe *pfe)
 {
@@ -791,7 +759,6 @@ static bool pfe_hif_cursor_valid(const struct pfe_hif_ring *ring, u32 addr)
 	       IS_ALIGNED(addr, PFE_HIF_BD_ALIGN);
 }
 
-#ifdef CONFIG_COMCERTO_PFE_B4_7B
 static bool pfe_hif_cursors_match(const struct pfe_hif *hif, u32 rx, u32 tx)
 {
 	return rx == hif->rx.desc_dma + hif->rx_next * PFE_HIF_BD_ALIGN &&
@@ -814,7 +781,6 @@ int comcerto_pfe_hif_resume_rx(struct comcerto_pfe *pfe)
 		return dev_err_probe(pfe->dev, -EIO, "Copy HIF cursor moved on RX resume with ingress gated\n");
 	return 0;
 }
-#endif
 
 static int pfe_hif_snapshot(struct comcerto_pfe *pfe, struct pfe_hif_snapshot *sample,
 			    const char *phase)
@@ -841,12 +807,10 @@ static int pfe_hif_snapshot(struct comcerto_pfe *pfe, struct pfe_hif_snapshot *s
 		    (sample->rx[i].ctrl != cpu_to_le32(PFE_HIF_BD_RX | PFE_HIF_BUFFER_BYTES) ||
 		     sample->rx[i].status))
 			return dev_err_probe(pfe->dev, -EIO, "Copy HIF unoffered RX BD %u changed\n", i);
-#ifdef CONFIG_COMCERTO_PFE_B4_7B
 		if ((le32_to_cpu(sample->rx[i].ctrl) & ~PFE_HIF_BD_LAST_FRAME) !=
 		    (PFE_HIF_BD_OWN | PFE_HIF_BD_RX | PFE_HIF_BD_IRQ | PFE_HIF_BUFFER_BYTES) ||
 		    sample->rx[i].status)
 			return dev_err_probe(pfe->dev, -EIO, "Copy HIF RX BD %u not posted cleanly\n", i);
-#endif
 	}
 	dev_info(pfe->dev, "B4.5b %s OWN RX=%u TX=%u pending-TX=%u\n",
 		 phase, own_rx, own_tx, hif->tx_pending);
@@ -856,7 +820,6 @@ static int pfe_hif_snapshot(struct comcerto_pfe *pfe, struct pfe_hif_snapshot *s
 	    !pfe_hif_cursor_valid(&hif->tx, sample->regs.tx.cursor) ||
 	    !pfe_hif_cursor_valid(&hif->rx, sample->regs.rx.cursor))
 		return -EIO;
-#ifdef CONFIG_COMCERTO_PFE_B4_7B
 	if (hif->rx_slots != PFE_HIF_RING_COUNT || hif->tx_head != hif->tx_tail ||
 	    sample->regs.irq_status ||
 	    readl(pfe->cbus + HIF_COPY + HIF_POLL_CTRL) != HIF_POLL_CYCLES ||
@@ -866,7 +829,6 @@ static int pfe_hif_snapshot(struct comcerto_pfe *pfe, struct pfe_hif_snapshot *s
 				     hif->rx_next, hif->tx_head, hif->tx_tail);
 	dev_info(pfe->dev, "B4.7b %s cursor match: RX next=%u TX head/tail=%u\n",
 		 phase, hif->rx_next, hif->tx_head);
-#endif
 	return 0;
 }
 
@@ -891,4 +853,3 @@ int comcerto_pfe_hif_verify_closed(struct comcerto_pfe *pfe)
 	kfree(samples);
 	return ret;
 }
-#endif

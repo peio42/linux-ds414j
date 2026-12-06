@@ -11,8 +11,8 @@
 #include <linux/init.h>
 #include <linux/linkage.h>
 #include <linux/pgtable.h>
-#ifdef CONFIG_COMCERTO_DS414J_SMP5
-#include <asm/ds414j-smp5.h>
+#ifdef CONFIG_SYNOLOGY_DS414J_SMP
+#include <asm/ds414j-a9-errata.h>
 #endif
 #include <asm/assembler.h>
 #include <asm/asm-offsets.h>
@@ -352,16 +352,16 @@ __ca8_errata:
 
 /*
  * The regular ARMv7 paths use the same opcodes and revision tests.
- * DS414j SMP5 arms recovery for precisely the following instruction.
+ * DS414j arms recovery for precisely the following instruction.
  */
 	.macro	ca9_diag, op, cond, failure
-#ifdef CONFIG_COMCERTO_DS414J_SMP5
+#ifdef CONFIG_SYNOLOGY_DS414J_SMP
 	adr\cond	r10, .Ldiag_next\@
 	mov\cond	ip, #\failure
 #endif
 	\op\cond	p15, 0, r0, c15, c0, 1
 .Ldiag_next\@:
-#ifdef CONFIG_COMCERTO_DS414J_SMP5
+#ifdef CONFIG_SYNOLOGY_DS414J_SMP
 	.ifc	\op,mcr
 	isb
 	.endif
@@ -369,7 +369,7 @@ __ca8_errata:
 	.endm
 
 __ca9_errata:
-#ifdef CONFIG_COMCERTO_DS414J_SMP5
+#ifdef CONFIG_SYNOLOGY_DS414J_SMP
 	/* MMU/cache off, no stack. Records live in an initialized .data line. */
 	mrc	p15, 0, r0, c0, c0, 5
 	bic	r12, r0, #0xff000000
@@ -404,7 +404,7 @@ __ca9_errata:
 #ifdef CONFIG_ARM_ERRATA_742230
 	cmp	r6, #0x22		@ only present up to r2p2
 	ca9_diag mrc, le, DS414J_A9_READ_UNDEF
-#ifdef CONFIG_COMCERTO_DS414J_SMP5
+#ifdef CONFIG_SYNOLOGY_DS414J_SMP
 	strle	r0, [r7, #DS414J_A9_BEFORE]
 #endif
 	orrle	r0, r0, #1 << 4		@ set bit #4
@@ -416,7 +416,7 @@ __ca9_errata:
 	teqne	r6, #0x22		@ present in r2p2
 	ca9_diag mrc, eq, DS414J_A9_READ_UNDEF
 	orreq	r0, r0, #1 << 12	@ set bit #12
-#ifndef CONFIG_COMCERTO_DS414J_SMP5
+#ifndef CONFIG_SYNOLOGY_DS414J_SMP
 	orreq	r0, r0, #1 << 22	@ also cover single CPU with ACP
 #endif
 	ca9_diag mcr, eq, DS414J_A9_WRITE_UNDEF
@@ -435,7 +435,7 @@ __ca9_errata:
 	ca9_diag mcr, lt, DS414J_A9_WRITE_UNDEF
 1:
 #endif
-#ifdef CONFIG_COMCERTO_DS414J_SMP5
+#ifdef CONFIG_SYNOLOGY_DS414J_SMP
 	isb
 	ca9_diag mrc,, DS414J_A9_VERIFY_UNDEF
 	str	r0, [r7, #DS414J_A9_AFTER]

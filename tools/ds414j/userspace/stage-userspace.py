@@ -137,4 +137,4 @@ if __name__ == "__main__":
     try:
         write_manifest(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve())
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
-        sys.exit(f"B4.7a initramfs: {error}")
+        sys.exit(f"DS414j initramfs: {error}")

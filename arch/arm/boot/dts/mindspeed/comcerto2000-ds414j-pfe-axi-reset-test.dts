@@ -1,9 +1,0 @@
-// SPDX-License-Identifier: GPL-2.0-only OR MIT
-
-#include "comcerto2000-ds414j-pfe-axi-reset-control.dts"
-
-/ {
-	chosen {
-		synology,pfe-axi-reset-test;
-	};
-};

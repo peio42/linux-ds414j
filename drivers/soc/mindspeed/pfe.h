@@ -43,27 +43,12 @@ struct pfe_pe_status {
 #define PFE_HIF_BD_LAST_FRAME	BIT(18)
 #define PFE_HIF_BD_PKT_XFER	BIT(24)
 #define PFE_HIF_HEADER_BYTES	6
-#ifdef CONFIG_COMCERTO_PFE_B4_6C
 #define PFE_NET_COMPAT		"synology,ds414j-pfe-b4.6c"
-#else
-#define PFE_NET_COMPAT		"synology,ds414j-pfe-b4.6a"
-#endif
 
-#if defined(CONFIG_COMCERTO_PFE_B4_7C_1)
 #define PFE_NET_PROFILE		"B4.7c.1"
-#elif defined(CONFIG_COMCERTO_PFE_B4_7C)
-#define PFE_NET_PROFILE		"B4.7c"
-#elif defined(CONFIG_COMCERTO_PFE_B4_7B)
-#define PFE_NET_PROFILE		"B4.7b"
-#elif defined(CONFIG_COMCERTO_PFE_B4_7A)
-#define PFE_NET_PROFILE		"B4.7a"
-#else
-#define PFE_NET_PROFILE		(IS_ENABLED(CONFIG_COMCERTO_PFE_B4_6C) ? "B4.6c" : "B4.6b")
-#endif
 #define PFE_HIF_IRQ_SUMMARY	BIT(0)
 #define PFE_HIF_IRQ_RX_PKT	BIT(2)
 #define PFE_HIF_IRQ_TX_PKT	BIT(4)
-#define PFE_HIF_RX_SENTINEL	0xd3
 
 struct pfe_hif_frame {
 	const u8 *buffer;
@@ -97,7 +82,6 @@ struct comcerto_pfe {
 	bool pe_start_attempted;
 	bool pe_stopped;
 	struct mutex copy_lock;
-	bool copy_test_attempted;
 	bool shutting_down;
 	bool copy_stop_failed;
 };
@@ -127,7 +111,6 @@ int comcerto_pfe_gem_restore(struct comcerto_pfe *pfe, struct pfe_gem_loopback *
 u32 comcerto_pfe_gem_sample(struct comcerto_pfe *pfe, const char *phase);
 int comcerto_pfe_net_register(struct comcerto_pfe *pfe);
 void comcerto_pfe_net_unregister(struct comcerto_pfe *pfe);
-int comcerto_pfe_copy_test(struct comcerto_pfe *pfe);
 bool comcerto_pfe_hif_was_active(struct comcerto_pfe *pfe);
 int comcerto_pfe_hif_verify_closed(struct comcerto_pfe *pfe);
 bool comcerto_pfe_hif_tx_ready(struct comcerto_pfe *pfe);

@@ -9,11 +9,11 @@ OBJS		=
 
 HEAD	= head.o
 OBJS	+= misc.o decompress.o
-ifeq ($(CONFIG_COMCERTO_PFE_HANDOFF_H1),y)
-OBJS	+= ds414j-h1.o
-# H1 has a private 4 KiB stack in the loaded zImage.
-CFLAGS_REMOVE_ds414j-h1.o += -Wframe-larger-than=${CONFIG_FRAME_WARN}
-CFLAGS_ds414j-h1.o += -Wframe-larger-than=3072 -fstack-usage
+ifeq ($(CONFIG_SYNOLOGY_DS414J_PFE_HANDOFF),y)
+OBJS	+= ds414j-pfe-handoff.o
+# The PFE handoff has a private 4 KiB stack in the loaded zImage.
+CFLAGS_REMOVE_ds414j-pfe-handoff.o += -Wframe-larger-than=${CONFIG_FRAME_WARN}
+CFLAGS_ds414j-pfe-handoff.o += -Wframe-larger-than=3072 -fstack-usage
 endif
 ifeq ($(CONFIG_DEBUG_UNCOMPRESS),y)
 OBJS	+= debug.o

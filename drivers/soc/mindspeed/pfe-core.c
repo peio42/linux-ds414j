@@ -126,42 +126,19 @@ static int pfe_release_sys(struct device *dev, struct regmap *map)
 
 static void pfe_teardown(struct comcerto_pfe *pfe)
 {
-	if (IS_ENABLED(CONFIG_COMCERTO_PFE_B4_6A))
-		comcerto_pfe_net_unregister(pfe);
+	comcerto_pfe_net_unregister(pfe);
 
-	if (IS_ENABLED(CONFIG_COMCERTO_PFE_B4_5A) && pfe->pe_start_attempted) {
+	if (pfe->pe_start_attempted) {
 		if (pfe_check_apb(pfe->dev, pfe->clkrst, 0)) {
 			dev_crit(pfe->dev, "B4.5a shutdown APB precondition failed, DMA retained, cold power cycle required\n");
 			return;
 		}
 		comcerto_pfe_pe_stop(pfe);
-	} else if (IS_ENABLED(CONFIG_COMCERTO_PFE_B4_4)) {
+	} else {
 		comcerto_pfe_hif_release(pfe);
 	}
 }
 
-#ifdef CONFIG_COMCERTO_PFE_B4_5B
-static ssize_t copy_test_store(struct device *dev, struct device_attribute *attr,
-			       const char *buf, size_t count)
-{
-	struct comcerto_pfe *pfe = dev_get_drvdata(dev);
-	int ret;
-
-	if (!sysfs_streq(buf, "1"))
-		return -EINVAL;
-
-	guard(mutex)(&pfe->copy_lock);
-	if (pfe->shutting_down || pfe->copy_test_attempted)
-		return -EBUSY;
-	pfe->copy_test_attempted = true;
-
-	ret = pfe_check_apb(dev, pfe->clkrst, 0);
-	if (!ret)
-		ret = comcerto_pfe_copy_test(pfe);
-	return ret ?: count;
-}
-static DEVICE_ATTR_WO(copy_test);
-#endif
 
 static int comcerto_pfe_probe(struct platform_device *pdev)
 {
@@ -170,24 +147,12 @@ static int comcerto_pfe_probe(struct platform_device *pdev)
 	void __iomem *soc_id;
 	struct resource *res;
 	struct regmap *map;
-	bool prepare_hif, start_pe, test_copy, net_port;
 	u32 revision;
 	int ret;
 
 	if (!of_machine_is_compatible("synology,ds414j") ||
 	    !of_property_read_bool(of_chosen, "synology,pfe-axi-reset-test"))
 		return -ENODEV;
-
-	test_copy = IS_ENABLED(CONFIG_COMCERTO_PFE_B4_5B) &&
-		    of_device_is_compatible(dev->of_node, "synology,ds414j-pfe-b4.5b");
-	net_port = IS_ENABLED(CONFIG_COMCERTO_PFE_B4_6A) &&
-		   of_device_is_compatible(dev->of_node, PFE_NET_COMPAT);
-	start_pe = test_copy || net_port ||
-		   (IS_ENABLED(CONFIG_COMCERTO_PFE_B4_5A) &&
-		    of_device_is_compatible(dev->of_node, "synology,ds414j-pfe-b4.5a"));
-	prepare_hif = start_pe ||
-		      (IS_ENABLED(CONFIG_COMCERTO_PFE_B4_4) &&
-		       of_device_is_compatible(dev->of_node, "synology,ds414j-pfe-b4.4"));
 
 	ret = pfe_check_memory(dev);
 	if (ret)
@@ -247,65 +212,48 @@ static int comcerto_pfe_probe(struct platform_device *pdev)
 		goto failed;
 
 	dev_info(dev, "B4.2 PASS: hardware configured, pools checked, engines disabled\n");
-#ifdef CONFIG_COMCERTO_PFE_B4_3
-	if (prepare_hif ||
-	    of_device_is_compatible(dev->of_node, "synology,ds414j-pfe-b4.3")) {
-		ret = comcerto_pfe_load_firmware(pfe);
-		if (ret)
-			goto failed;
-		ret = comcerto_pfe_hw_check_quiescent(pfe);
-		if (ret)
-			goto failed;
-		ret = pfe_check_apb(dev, map, 0);
-		if (ret)
-			goto failed;
-		dev_info(dev, "B4.3 PASS: firmware loaded and verified, engines disabled\n");
-	}
-#endif
-	if (prepare_hif) {
-		ret = comcerto_pfe_hif_prepare(pfe);
-		if (ret)
-			goto failed;
-		ret = pfe_check_apb(dev, map, 0);
-		if (ret)
-			goto failed;
-		dev_info(dev, "B4.4 PASS: Copy HIF rings verified, engines disabled\n");
-	}
-	if (start_pe) {
-		ret = comcerto_pfe_pe_start(pfe);
-		if (ret)
-			goto failed;
-		ret = pfe_check_apb(dev, map, 0);
-		if (ret)
-			goto failed;
-		dev_info(dev, "B4.5a PASS: all 11 PE reached RUN, packet interfaces disabled\n");
-	}
-	if (net_port) {
-		ret = comcerto_pfe_net_register(pfe);
-		if (ret)
-			goto failed;
-	}
+	ret = comcerto_pfe_load_firmware(pfe);
+	if (ret)
+		goto failed;
+	ret = comcerto_pfe_hw_check_quiescent(pfe);
+	if (ret)
+		goto failed;
+	ret = pfe_check_apb(dev, map, 0);
+	if (ret)
+		goto failed;
+	dev_info(dev, "B4.3 PASS: firmware loaded and verified, engines disabled\n");
+
+	ret = comcerto_pfe_hif_prepare(pfe);
+	if (ret)
+		goto failed;
+	ret = pfe_check_apb(dev, map, 0);
+	if (ret)
+		goto failed;
+	dev_info(dev, "B4.4 PASS: Copy HIF rings verified, engines disabled\n");
+
+	ret = comcerto_pfe_pe_start(pfe);
+	if (ret)
+		goto failed;
+	ret = pfe_check_apb(dev, map, 0);
+	if (ret)
+		goto failed;
+	dev_info(dev, "B4.5a PASS: all 11 PE reached RUN, packet interfaces disabled\n");
+
+	ret = comcerto_pfe_net_register(pfe);
+	if (ret)
+		goto failed;
+
 	platform_set_drvdata(pdev, pfe);
-#ifdef CONFIG_COMCERTO_PFE_B4_5B
-	if (test_copy) {
-		ret = device_create_file(dev, &dev_attr_copy_test);
-		if (ret)
-			goto failed;
-		dev_info(dev, "B4.5b ready: isolate the cable before triggering copy_test\n");
-	}
-#endif
 	return 0;
 
 failed:
 	platform_set_drvdata(pdev, NULL);
-	if (prepare_hif)
-		pfe_teardown(pfe);
+	pfe_teardown(pfe);
 	dev_err(dev, "PFE initialization stopped after SYS release attempt (%d); cold power cycle required\n",
 		ret);
 	return -EIO;
 }
 
-#ifdef CONFIG_COMCERTO_PFE_B4_4
 static void comcerto_pfe_teardown(struct platform_device *pdev)
 {
 	struct comcerto_pfe *pfe = platform_get_drvdata(pdev);
@@ -317,40 +265,18 @@ static void comcerto_pfe_teardown(struct platform_device *pdev)
 
 static void comcerto_pfe_remove(struct platform_device *pdev)
 {
-#ifdef CONFIG_COMCERTO_PFE_B4_5B
-	if (of_device_is_compatible(pdev->dev.of_node, "synology,ds414j-pfe-b4.5b"))
-		device_remove_file(&pdev->dev, &dev_attr_copy_test);
-#endif
 	comcerto_pfe_teardown(pdev);
 }
-#endif
 
 static const struct of_device_id comcerto_pfe_of_match[] = {
-	{ .compatible = "synology,ds414j-pfe-b4.2" },
-#ifdef CONFIG_COMCERTO_PFE_B4_3
-	{ .compatible = "synology,ds414j-pfe-b4.3" },
-#endif
-#ifdef CONFIG_COMCERTO_PFE_B4_4
-	{ .compatible = "synology,ds414j-pfe-b4.4" },
-#endif
-#ifdef CONFIG_COMCERTO_PFE_B4_5A
-	{ .compatible = "synology,ds414j-pfe-b4.5a" },
-#endif
-#ifdef CONFIG_COMCERTO_PFE_B4_5B
-	{ .compatible = "synology,ds414j-pfe-b4.5b" },
-#endif
-#ifdef CONFIG_COMCERTO_PFE_B4_6A
 	{ .compatible = PFE_NET_COMPAT },
-#endif
 	{ }
 };
 
 static struct platform_driver comcerto_pfe_driver = {
 	.probe = comcerto_pfe_probe,
-#ifdef CONFIG_COMCERTO_PFE_B4_4
 	.remove = comcerto_pfe_remove,
 	.shutdown = comcerto_pfe_teardown,
-#endif
 	.driver = {
 		.name = "comcerto-pfe",
 		.of_match_table = comcerto_pfe_of_match,

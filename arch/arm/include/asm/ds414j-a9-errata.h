@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-#ifndef __ASM_ARM_DS414J_SMP5_H
-#define __ASM_ARM_DS414J_SMP5_H
+#ifndef __ASM_ARM_DS414J_A9_ERRATA_H
+#define __ASM_ARM_DS414J_A9_ERRATA_H
 
 #define DS414J_A9_REQUIRED	0x1850
 #define DS414J_A9_RECORD_SHIFT	6
