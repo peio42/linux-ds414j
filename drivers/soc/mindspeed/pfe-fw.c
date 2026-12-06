@@ -388,7 +388,8 @@ static u32 pfe_fw_read_dmem_word(struct comcerto_pfe *pfe,
 }
 
 void comcerto_pfe_fw_sample_status(struct comcerto_pfe *pfe,
-				  struct pfe_pe_status *status, const char *phase)
+				  struct pfe_pe_status *status, const char *phase,
+				   bool state_only)
 {
 	const struct pfe_fw_target *target;
 	unsigned int i, core;
@@ -397,6 +398,8 @@ void comcerto_pfe_fw_sample_status(struct comcerto_pfe *pfe,
 		target = &targets[i];
 		for (core = 0; core < target->cores; core++, status++) {
 			status->state = pfe_fw_read_dmem_word(pfe, target, core, target->status);
+			if (state_only)
+				continue;
 			status->activity = pfe_fw_read_dmem_word(pfe, target, core,
 								target->status + 4);
 			status->rx = pfe_fw_read_dmem_word(pfe, target, core, target->status + 8);
@@ -406,7 +409,7 @@ void comcerto_pfe_fw_sample_status(struct comcerto_pfe *pfe,
 								    target->status + 16);
 			else
 				status->drop = 0;
-			dev_info(pfe->dev, "B4.5a %s %s%u state=%08x ctr=%08x rx=%08x tx=%08x drop=%08x\n",
+			dev_dbg(pfe->dev, "B4.5a %s %s%u state=%08x ctr=%08x rx=%08x tx=%08x drop=%08x\n",
 				 phase, target->name, core, status->state, status->activity,
 				 status->rx, status->tx, status->drop);
 		}

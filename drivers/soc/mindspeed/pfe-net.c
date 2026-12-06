@@ -105,7 +105,9 @@ struct pfe_net {
 	/* Administrative transitions are serialized by the netdev core. */
 	enum pfe_net_state state;
 	unsigned int open_count;
+#ifdef CONFIG_COMCERTO_PFE_DIAGNOSTICS
 	bool rmon_sampled;
+#endif
 };
 
 static int pfe_net_write_addr(void __iomem *gem, unsigned int slot, const u8 *addr)
@@ -244,7 +246,7 @@ static void pfe_net_datapath_link(struct pfe_net *port, struct phy_device *phy)
 	netif_carrier_on(port->ndev);
 	if (comcerto_pfe_hif_tx_pending(pfe) < PFE_HIF_RING_COUNT)
 		pfe_net_wake_queue(port);
-	netdev_info(port->ndev, "%s GEM data enabled, NCFGR=%08x\n", PFE_NET_PROFILE, readl(gem + GEM_NCFGR));
+	netdev_dbg(port->ndev, "%s GEM data enabled, NCFGR=%08x\n", PFE_NET_PROFILE, readl(gem + GEM_NCFGR));
 	return;
 
 bad_config:
@@ -589,6 +591,7 @@ static void pfe_net_get_stats(struct net_device *ndev, struct rtnl_link_stats64 
 	*stats = port->stats;
 }
 
+#ifdef CONFIG_COMCERTO_PFE_DIAGNOSTICS
 static void pfe_net_gem_sample(struct pfe_net *port, const char *phase)
 {
 	void __iomem *gem = port->pfe->cbus + GEM0;
@@ -600,6 +603,7 @@ static void pfe_net_gem_sample(struct pfe_net *port, const char *phase)
 	netdev_info(port->ndev, "%s %s GEM raw RMON: TX_FRAMES=%u RX_FRAMES=%u RX_FCS_ERRORS=%u\n",
 		    PFE_NET_PROFILE, phase, tx, rx, fcs);
 }
+#endif
 
 static int pfe_net_drain_tx(struct pfe_net *port)
 {
@@ -717,10 +721,12 @@ static int pfe_net_datapath_start(struct pfe_net *port)
 	int ret;
 
 	netif_stop_queue(port->ndev);
+#ifdef CONFIG_COMCERTO_PFE_DIAGNOSTICS
 	if (!port->rmon_sampled) {
 		pfe_net_gem_sample(port, "before-first-start");
 		port->rmon_sampled = true;
 	}
+#endif
 	ret = comcerto_pfe_hw_check_pe(pfe, true);
 	ret = ret ?: comcerto_pfe_hw_observe_pools(pfe, true);
 	if (ret)
@@ -754,7 +760,9 @@ static int pfe_net_datapath_start(struct pfe_net *port)
 	netdev_info(port->ndev, "%s open %u: %s\n", PFE_NET_PROFILE, port->open_count,
 		    port->state == PFE_NET_STOPPED ? "retained rings resumed" : "rings first armed");
 	port->state = PFE_NET_ACTIVE;
+#ifdef CONFIG_COMCERTO_PFE_DIAGNOSTICS
 	comcerto_pfe_hif_sample(pfe, "net-start");
+#endif
 	return 0;
 }
 
@@ -1090,12 +1098,14 @@ void comcerto_pfe_net_unregister(struct comcerto_pfe *pfe)
 		return;
 
 	unregister_netdev(pfe->netdev);
+#ifdef CONFIG_COMCERTO_PFE_DIAGNOSTICS
 	{
 		struct pfe_net *port = netdev_priv(pfe->netdev);
 
 		if (port->rmon_sampled)
 			pfe_net_gem_sample(port, "before-final-teardown");
 	}
+#endif
 	pfe->netdev = NULL;
 	dev_info(pfe->dev, "%s net_device stopped before PFE teardown\n",
 		 PFE_NET_PROFILE);

@@ -112,7 +112,8 @@ kmake=(make -C "$source_tree" O="$build_dir" ARCH=arm
 config=("$source_tree/scripts/config" --file "$build_dir/.config")
 "${config[@]}" --set-str LOCALVERSION "-ds414j-$profile" --set-str INITRAMFS_SOURCE "$manifest"
 if [[ $profile == diagnostic ]]; then
-    "${config[@]}" --enable SYNOLOGY_DS414J_BOOT_DIAGNOSTICS --enable DYNAMIC_DEBUG
+    "${config[@]}" --enable SYNOLOGY_DS414J_BOOT_DIAGNOSTICS --enable COMCERTO_PFE_DIAGNOSTICS \
+        --enable DYNAMIC_DEBUG
 fi
 "${kmake[@]}" olddefconfig
 
@@ -121,7 +122,7 @@ required=(COMCERTO_PFE SYNOLOGY_DS414J_PFE_HANDOFF SYNOLOGY_DS414J_SMP
           ARM_ERRATA_754322 ARM_ERRATA_764369 UNIX98_PTYS INET_TCP_DIAG INET_UDP_DIAG
           IPV6 VLAN_8021Q MACVLAN EVENTFD PACKET)
 if [[ $profile == diagnostic ]]; then
-    required+=(SYNOLOGY_DS414J_BOOT_DIAGNOSTICS DYNAMIC_DEBUG)
+    required+=(SYNOLOGY_DS414J_BOOT_DIAGNOSTICS COMCERTO_PFE_DIAGNOSTICS DYNAMIC_DEBUG)
 fi
 for option in "${required[@]}"; do
     if ! grep -qx "CONFIG_${option}=y" "$build_dir/.config"; then

@@ -58,7 +58,8 @@ static int pfe_pe_check_running(struct comcerto_pfe *pfe,
 int comcerto_pfe_pe_start(struct comcerto_pfe *pfe)
 {
 	struct pfe_pe_status first[PFE_PE_COUNT], second[PFE_PE_COUNT];
-	unsigned int i, moving = 0;
+	unsigned int i;
+	bool state_only = !IS_ENABLED(CONFIG_COMCERTO_PFE_DIAGNOSTICS);
 	int ret;
 
 	ret = comcerto_pfe_hw_check_stopped(pfe);
@@ -72,7 +73,7 @@ int comcerto_pfe_pe_start(struct comcerto_pfe *pfe)
 		return ret;
 	comcerto_pfe_hw_observe_pools(pfe, false);
 
-	comcerto_pfe_fw_sample_status(pfe, first, "before");
+	comcerto_pfe_fw_sample_status(pfe, first, "before", false);
 	for (i = 0; i < ARRAY_SIZE(first); i++) {
 		if (first[i].state != PE_STATE_LOADED || first[i].activity ||
 		    first[i].rx || first[i].tx || first[i].drop)
@@ -85,22 +86,26 @@ int comcerto_pfe_pe_start(struct comcerto_pfe *pfe)
 		return ret;
 
 	msleep(PE_START_SAMPLE_MS);
-	comcerto_pfe_fw_sample_status(pfe, first, "running-1");
+	comcerto_pfe_fw_sample_status(pfe, first, "running-1", state_only);
 	ret = pfe_pe_check_running(pfe, first);
 	if (ret)
 		return ret;
 
 	msleep(PE_START_SAMPLE_MS);
-	comcerto_pfe_fw_sample_status(pfe, second, "running-2");
+	comcerto_pfe_fw_sample_status(pfe, second, "running-2", state_only);
 	ret = pfe_pe_check_running(pfe, second);
 	if (ret)
 		return ret;
 
-	for (i = 0; i < ARRAY_SIZE(first); i++)
-		if (first[i].activity != second[i].activity)
-			moving++;
-	dev_info(pfe->dev, "B4.5a activity counter changed between running samples on %u/%u PE\n",
-		 moving, PFE_PE_COUNT);
+	if (!state_only) {
+		unsigned int moving = 0;
+
+		for (i = 0; i < ARRAY_SIZE(first); i++)
+			if (first[i].activity != second[i].activity)
+				moving++;
+		dev_dbg(pfe->dev, "B4.5a activity counter changed on %u/%u PE\n",
+			moving, PFE_PE_COUNT);
+	}
 	return 0;
 }
 
@@ -110,16 +115,17 @@ static int pfe_pe_stop(struct comcerto_pfe *pfe)
 	unsigned int i;
 	int ret;
 
-	comcerto_pfe_fw_sample_status(pfe, first, "pre-stop");
+	if (IS_ENABLED(CONFIG_COMCERTO_PFE_DIAGNOSTICS))
+		comcerto_pfe_fw_sample_status(pfe, first, "pre-stop", false);
 	/* Disable upstream PEs first and keep the pools on for their consumers. */
 	ret = comcerto_pfe_hw_disable_pe(pfe);
 	if (ret)
 		return ret;
 
 	msleep(PE_STOP_SAMPLE_MS);
-	comcerto_pfe_fw_sample_status(pfe, first, "stopped-1");
+	comcerto_pfe_fw_sample_status(pfe, first, "stopped-1", false);
 	msleep(PE_STOP_SAMPLE_MS);
-	comcerto_pfe_fw_sample_status(pfe, second, "stopped-2");
+	comcerto_pfe_fw_sample_status(pfe, second, "stopped-2", false);
 	for (i = 0; i < ARRAY_SIZE(first); i++) {
 		if (second[i].state == U32_MAX || memcmp(&first[i], &second[i], sizeof(first[i])))
 			return dev_err_probe(pfe->dev, -EIO,

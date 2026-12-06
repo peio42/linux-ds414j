@@ -9,3 +9,11 @@ config COMCERTO_PFE
 	  Drive GEM0 via the PFE packet engines and coherent Copy HIF rings.
 	  The driver requires the DS414j Barebox handoff and verifies the
 	  non-cacheable DMA mappings before publishing the descriptor bases.
+
+config COMCERTO_PFE_DIAGNOSTICS
+	bool "Comcerto PFE boot and shutdown snapshots"
+	depends on COMCERTO_PFE
+	help
+	  Sample optional PE, GEM RMON and Copy HIF state at known lifecycle
+	  points. RMON reads can consume hardware counters. The standard
+	  driver retains all hardware guards and ethtool counters.

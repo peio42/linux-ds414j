@@ -740,12 +740,14 @@ static void pfe_hif_read_regs(struct comcerto_pfe *pfe, struct pfe_hif_registers
 		 regs->rx.dma_status, regs->irq_mask, regs->irq_status);
 }
 
+#ifdef CONFIG_COMCERTO_PFE_DIAGNOSTICS
 void comcerto_pfe_hif_sample(struct comcerto_pfe *pfe, const char *phase)
 {
 	struct pfe_hif_registers regs;
 
 	pfe_hif_read_regs(pfe, &regs, phase);
 }
+#endif
 
 struct pfe_hif_snapshot {
 	struct pfe_hif_registers regs;

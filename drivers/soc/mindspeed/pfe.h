@@ -99,7 +99,8 @@ int comcerto_pfe_hw_disable_bmu(struct comcerto_pfe *pfe);
 int comcerto_pfe_hw_observe_pools(struct comcerto_pfe *pfe, bool expect_full);
 int comcerto_pfe_load_firmware(struct comcerto_pfe *pfe);
 void comcerto_pfe_fw_sample_status(struct comcerto_pfe *pfe,
-				  struct pfe_pe_status *status, const char *phase);
+				  struct pfe_pe_status *status, const char *phase,
+				   bool state_only);
 int comcerto_pfe_hw_wait_pools(struct comcerto_pfe *pfe);
 bool comcerto_pfe_hw_pools_full(struct comcerto_pfe *pfe);
 int comcerto_pfe_hw_copy_schedulers(struct comcerto_pfe *pfe, bool enable);
@@ -131,7 +132,9 @@ unsigned int comcerto_pfe_hif_tx_pending(struct comcerto_pfe *pfe);
 int comcerto_pfe_hif_tx_complete(struct comcerto_pfe *pfe, unsigned int *bytes);
 int comcerto_pfe_hif_rx_peek(struct comcerto_pfe *pfe, struct pfe_hif_frame *frame);
 int comcerto_pfe_hif_rx_recycle(struct comcerto_pfe *pfe);
+#ifdef CONFIG_COMCERTO_PFE_DIAGNOSTICS
 void comcerto_pfe_hif_sample(struct comcerto_pfe *pfe, const char *phase);
+#endif
 int comcerto_pfe_hif_verify_idle(struct comcerto_pfe *pfe);
 int comcerto_pfe_hif_detach(struct comcerto_pfe *pfe);
 int comcerto_pfe_pe_start(struct comcerto_pfe *pfe);
