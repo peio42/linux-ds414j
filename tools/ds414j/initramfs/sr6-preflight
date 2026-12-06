@@ -13,7 +13,11 @@ fail()
 version=$(uname -r)
 cmdline=$(cat /proc/cmdline)
 printf 'release=%s cmdline=%s\n' "$version" "$cmdline"
-[ "$version" = 7.3.5-ds414j-smp6 ] || fail release
+case "$version" in
+    7.3.5-ds414j-smp6) mask=00001850 ;;
+    7.3.5-ds414j-smp6-no742230) mask=00001840 ;;
+    *) fail release ;;
+esac
 case " $cmdline " in
     *" maxcpus=2 "*) ;;
     *) fail maxcpus ;;
@@ -47,16 +51,26 @@ for cpu in 0 1; do
     line=$(printf '%s\n' "$log" | grep "SMP5 A9 errata cpu=$cpu ") || fail "CPU$cpu CP15 missing"
     printf '%s\n' "$line"
     case "$line" in
-        *"cpu=$cpu PASS status=8 MIDR=412fc091 MPIDR=8000090$cpu "*" mask=00001850 fault_pc=00000000") ;;
+        *"cpu=$cpu PASS status=8 MIDR=412fc091 MPIDR=8000090$cpu "*" mask=$mask fault_pc=00000000") ;;
         *) fail "CPU$cpu CP15 result" ;;
     esac
+    before=${line#* before=}
+    before=${before%% *}
     after=${line#* after=}
     after=${after%% *}
     case "$after" in
         ''|*[!0-9a-f]*) fail "CPU$cpu CP15 format" ;;
     esac
-    [ "${#after}" -eq 8 ] && [ "$((0x$after & 0x1850))" -eq "$((0x1850))" ] ||
+    [ "${#after}" -eq 8 ] && [ "$((0x$after & 0x1850))" -eq "$((0x$mask))" ] ||
         fail "CPU$cpu CP15 mask"
+    if [ "$mask" = 00001840 ]; then
+        case "$before" in
+            ''|*[!0-9a-f]*) fail "CPU$cpu CP15 before format" ;;
+        esac
+        [ "${#before}" -eq 8 ] && [ "$((0x$before & 0x10))" -eq 0 ] &&
+            [ "$((0x$before | 0x$mask))" -eq "$((0x$after))" ] ||
+            fail "CPU$cpu CP15 contrast or inherited bits"
+    fi
 done
 for witness in 'SMP4 SCU ready' 'SMP4 CPU1 trace: stage=2 generic_c=1' \
         'SMP4 CPU1 online=1' 'SMP6 DMA PASS: four Copy allocations NC before BDP' \

@@ -129,11 +129,20 @@ config COMCERTO_DS414J_SMP4
 	  Boot CPU1 from the reserved low DDR page using the DS414j reset
 	  controls. An ambiguous release or a secondary timeout halts the boot.
 
+config COMCERTO_DS414J_NO742230
+	bool "DS414j experimental omission of Cortex-A9 erratum 742230"
+	depends on COMCERTO_DS414J_SMP4 && !ARM_ERRATA_742230
+	help
+	  Measure the cost of the 742230 workaround with the other DS414j
+	  workarounds and the early per-core verification retained. Refuse the
+	  contrast if bit 4 is already set. This exposes 742230 and 794072.
+
 config COMCERTO_DS414J_SMP5
 	bool "DS414j verified Cortex-A9 diagnostic workarounds"
 	depends on COMCERTO_DS414J_SMP4 && !ARCH_MULTIPLATFORM
 	depends on !THUMB2_KERNEL && !CPU_BIG_ENDIAN && !XIP_KERNEL
-	depends on ARM_ERRATA_742230 && ARM_ERRATA_742231
+	depends on ARM_ERRATA_742231
+	depends on ARM_ERRATA_742230 || COMCERTO_DS414J_NO742230
 	depends on ARM_ERRATA_743622 && ARM_ERRATA_751472
 	help
 	  Apply the generic diagnostic register workarounds with early

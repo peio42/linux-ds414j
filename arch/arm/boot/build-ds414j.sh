@@ -10,10 +10,13 @@ smp4=false
 smp5=false
 smp6=false
 smp_diag=false
-if [[ $# == 2 && ($2 == smp6 || $2 == smp6-diag) ]]; then
+no742230=false
+if [[ $# == 2 && ($2 == smp6 || $2 == smp6-diag || $2 == smp6-no742230) ]]; then
     smp6=true
     if [[ $2 == smp6-diag ]]; then
         smp_diag=true
+    elif [[ $2 == smp6-no742230 ]]; then
+        no742230=true
     fi
 fi
 if $smp6 || [[ $# == 2 && $2 == smp5 ]]; then
@@ -42,7 +45,7 @@ if (( $# < 2 || $# > 3 )) ||
        $profile != pfe-b4.6c && $profile != pfe-b4.7a &&
        $profile != pfe-b4.7b && $profile != pfe-b4.7c && $profile != pfe-b4.7c.1 && $profile != reboot-hold ]]; then
     echo "Usage: $0 BUILD_DIR BUSYBOX_INITRAMFS_DIR [pfe-a1|pfe-axi-reset-test|pfe-b4.1|pfe-b4.2|pfe-b4.3|pfe-b4.4|pfe-b4.5a|pfe-b4.5b|pfe-b4.5b.1|pfe-h1|pfe-b4.6a|pfe-b4.6b|pfe-b4.6c|pfe-b4.7a|pfe-b4.7b|pfe-b4.7c|pfe-b4.7c.1|reboot-hold]" >&2
-    echo "       $0 BUILD_DIR {pfe-h2.3|smp2b-observe|smp3|smp4|smp5|smp6|smp6-diag}" >&2
+    echo "       $0 BUILD_DIR {pfe-h2.3|smp2b-observe|smp3|smp4|smp5|smp6|smp6-diag|smp6-no742230}" >&2
     exit 2
 fi
 
@@ -200,6 +203,8 @@ pfe-b4.7a|pfe-b4.7b|pfe-b4.7c|pfe-b4.7c.1)
         image_name='Linux DS414j SMP6'
         if $smp_diag; then
             image_name+=' diag'
+        elif $no742230; then
+            image_name+=' C'
         fi
     fi
     if [[ -n $mac || -n ${DS414J_SSH_PUBKEY:-} ]]; then
@@ -397,7 +402,16 @@ if $smp6; then
     "$source_tree/scripts/config" --file "$build_dir/.config" \
         --enable COMCERTO_DS414J_SMP6 --set-str LOCALVERSION "-ds414j-$2"
 fi
+if $no742230; then
+    "$source_tree/scripts/config" --file "$build_dir/.config" \
+        --disable ARM_ERRATA_742230 --enable COMCERTO_DS414J_NO742230
+fi
 "${kmake[@]}" olddefconfig
+if $no742230 && { ! grep -qx 'CONFIG_COMCERTO_DS414J_NO742230=y' "$build_dir/.config" ||
+                  ! grep -qx '# CONFIG_ARM_ERRATA_742230 is not set' "$build_dir/.config"; }; then
+    echo "The 742230 comparison requires the experimental guard and an omitted workaround." >&2
+    exit 1
+fi
 if $smp6 && ! grep -qx 'CONFIG_COMCERTO_DS414J_SMP6=y' "$build_dir/.config"; then
     echo "SMP6 requires the Copy HIF DMA mapping guard." >&2
     exit 1
