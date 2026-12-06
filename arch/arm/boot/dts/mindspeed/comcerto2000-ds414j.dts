@@ -1,15 +1,91 @@
 // SPDX-License-Identifier: GPL-2.0-only OR MIT
+/dts-v1/;
 
-#include "comcerto2000-ds414j.dtsi"
-
-&gem0_mdio {
-	status = "disabled";
-};
+#include "comcerto2000.dtsi"
 
 / {
+	model = "Synology DiskStation DS414j";
+	compatible = "synology,ds414j", "mindspeed,comcerto2000";
+
+	aliases {
+		serial0 = &uart1;
+	};
+
 	chosen {
+		stdout-path = "serial0:115200n8";
+		bootargs = "earlycon=uart8250,mmio32,0x96400000 console=ttyS0,115200n8 loglevel=8 maxcpus=2 panic=0";
 		synology,pfe-axi-reset-test;
 		synology,pfe-boot-handoff-h1;
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		cpu@900 {
+			compatible = "arm,cortex-a9";
+			device_type = "cpu";
+			reg = <0x900>;
+			enable-method = "synology,ds414j-smp";
+		};
+
+		/* The reset vector checks this inferred MPIDR before entering Linux. */
+		cpu@901 {
+			compatible = "arm,cortex-a9";
+			device_type = "cpu";
+			reg = <0x901>;
+			enable-method = "synology,ds414j-smp";
+		};
+	};
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x00000000 0x20000000>;
+	};
+
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		pfe_msp: firmware@2c00000 {
+			reg = <0x02c00000 0x01400000>;
+			no-map;
+		};
+
+		/* Keep the full Barebox CLASS table allocation out of Linux RAM. */
+		pfe-class@4000000 {
+			reg = <0x04000000 0x00400000>;
+			no-map;
+		};
+
+		secondary-boot@0 {
+			reg = <0x00000000 0x00001000>;
+		};
+	};
+
+	dus_clk: clock-250000000 {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		/* The BSP derives DUS directly from AXI; Barebox reports 250 MHz. */
+		clock-frequency = <250000000>;
+	};
+
+	periph_clk: clock-300000000 {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		/* Initial rate from the observed counter and the BSP ARM/4 clock. */
+		clock-frequency = <300000000>;
+	};
+
+	reboot@96300000 {
+		compatible = "synology,ds414j-uart-reboot";
+		reg = <0x96300000 0x100>;
+	};
+
+	scu@fff00000 {
+		compatible = "arm,cortex-a9-scu";
+		reg = <0xfff00000 0x100>;
 	};
 
 	pfe: pfe@9c000000 {
@@ -17,6 +93,8 @@
 		reg = <0x9c000000 0x01000000>;
 		memory-region = <&pfe_msp>, <&{/reserved-memory/pfe-class@4000000}>;
 		mindspeed,clk-rst = <&clkrst>;
+		interrupts = <GIC_SPI 4 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "hif";
 
 		ethernet-port {
 			phy-mode = "rgmii-id";
@@ -37,46 +115,21 @@
 	};
 };
 
-&pfe {
-	interrupts = <GIC_SPI 4 IRQ_TYPE_LEVEL_HIGH>;
-	interrupt-names = "hif";
-};
+&gem0_mdio {
+	status = "disabled";
 
-/ {
-	chosen {
-		bootargs = "earlycon=uart8250,mmio32,0x96400000 console=ttyS0,115200n8 loglevel=8 maxcpus=2 panic=0";
-	};
-
-	cpus {
-		/delete-node/ cpu@0;
-
-		cpu@900 {
-			compatible = "arm,cortex-a9";
-			device_type = "cpu";
-			reg = <0x900>;
-			enable-method = "synology,ds414j-smp";
-		};
-
-		/* The reset vector checks this inferred MPIDR before entering Linux. */
-		cpu@901 {
-			compatible = "arm,cortex-a9";
-			device_type = "cpu";
-			reg = <0x901>;
-			enable-method = "synology,ds414j-smp";
-		};
-	};
-	reserved-memory {
-		secondary-boot@0 {
-			reg = <0x00000000 0x00001000>;
-		};
-	};
-
-	scu@fff00000 {
-		compatible = "arm,cortex-a9-scu";
-		reg = <0xfff00000 0x100>;
+	ethernet-phy@1 {
+		compatible = "ethernet-phy-ieee802.3-c22";
+		reg = <1>;
 	};
 };
 
-&{/timer@fff00200} {
+&global_timer {
+	clocks = <&periph_clk>;
 	interrupts = <GIC_PPI 11 (GIC_CPU_MASK_SIMPLE(2) | IRQ_TYPE_EDGE_RISING)>;
+};
+
+&uart1 {
+	/* Mux, gate and reset are already set for the Barebox console. */
+	clocks = <&dus_clk>;
 };

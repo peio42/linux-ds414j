@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+#include <dt-bindings/interrupt-controller/arm-gic.h>
+
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+	interrupt-parent = <&gic>;
+
+	gic: interrupt-controller@fff01000 {
+		compatible = "arm,cortex-a9-gic";
+		reg = <0xfff01000 0x1000>, <0xfff00100 0x100>;
+		interrupt-controller;
+		#interrupt-cells = <3>;
+		#address-cells = <0>;
+	};
+
+	global_timer: timer@fff00200 {
+		compatible = "arm,cortex-a9-global-timer";
+		reg = <0xfff00200 0x20>;
+		interrupts = <GIC_PPI 11 (GIC_CPU_MASK_SIMPLE(1) | IRQ_TYPE_EDGE_RISING)>;
+	};
+
+	uart1: serial@96400000 {
+		compatible = "snps,dw-apb-uart";
+		reg = <0x96400000 0x100>;
+		interrupts = <GIC_SPI 27 IRQ_TYPE_LEVEL_HIGH>;
+		reg-shift = <2>;
+		reg-io-width = <4>;
+	};
+
+	clkrst: syscon@904b0000 {
+		compatible = "mindspeed,comcerto2000-clk-rst", "syscon";
+		reg = <0x904b0000 0x1000>;
+	};
+
+	gem0_mdio: mdio@9c200000 {
+		compatible = "mindspeed,comcerto2000-gem-mdio";
+		reg = <0x9c200000 0x38>;
+		mindspeed,clk-rst = <&clkrst>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+	};
+};
