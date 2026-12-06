@@ -532,19 +532,6 @@ static int pfe_hif_tx_publish(struct comcerto_pfe *pfe, struct pfe_hif_header *h
 	return pfe_hif_set_channel(pfe, HIF_TX_CTRL, true);
 }
 
-int comcerto_pfe_hif_tx_submit(struct comcerto_pfe *pfe, u8 port,
-			      const void *data, size_t len)
-{
-	struct pfe_hif_header *header = pfe_hif_tx_buffer(pfe->hif, len);
-
-	if (IS_ERR(header))
-		return PTR_ERR(header);
-	if (port > 2)
-		return -EINVAL;
-	memcpy(header + 1, data, len);
-	return pfe_hif_tx_publish(pfe, header, port, len);
-}
-
 int comcerto_pfe_hif_tx_skb(struct comcerto_pfe *pfe, const struct sk_buff *skb)
 {
 	struct pfe_hif_header *header = pfe_hif_tx_buffer(pfe->hif, skb->len);

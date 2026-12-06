@@ -101,7 +101,6 @@ int comcerto_pfe_load_firmware(struct comcerto_pfe *pfe);
 void comcerto_pfe_fw_sample_status(struct comcerto_pfe *pfe,
 				  struct pfe_pe_status *status, const char *phase,
 				   bool state_only);
-int comcerto_pfe_hw_wait_pools(struct comcerto_pfe *pfe);
 bool comcerto_pfe_hw_pools_full(struct comcerto_pfe *pfe);
 int comcerto_pfe_hw_copy_schedulers(struct comcerto_pfe *pfe, bool enable);
 int comcerto_pfe_hw_copy_gpi(struct comcerto_pfe *pfe, bool host, bool enable);
@@ -124,8 +123,6 @@ int comcerto_pfe_hif_arm_rx(struct comcerto_pfe *pfe, unsigned int count);
 int comcerto_pfe_hif_resume_rx(struct comcerto_pfe *pfe);
 int comcerto_pfe_hif_stop_tx(struct comcerto_pfe *pfe);
 int comcerto_pfe_hif_stop_rx(struct comcerto_pfe *pfe);
-int comcerto_pfe_hif_tx_submit(struct comcerto_pfe *pfe, u8 port,
-			       const void *data, size_t len);
 bool comcerto_pfe_hif_ether_len_valid(const void *data, size_t len);
 int comcerto_pfe_hif_tx_skb(struct comcerto_pfe *pfe, const struct sk_buff *skb);
 unsigned int comcerto_pfe_hif_tx_pending(struct comcerto_pfe *pfe);

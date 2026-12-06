@@ -18,12 +18,9 @@
 #include <linux/init.h>
 #include <linux/io.h>
 #include <linux/kexec.h>
-#include <linux/kobject.h>
 #include <linux/libfdt.h>
 #include <linux/of.h>
 #include <linux/of_fdt.h>
-#include <linux/panic.h>
-#include <linux/sysfs.h>
 #include <linux/cpu.h>
 #include <linux/interrupt.h>
 #include <linux/smp.h>
@@ -1097,7 +1094,6 @@ static struct notifier_block arm_restart_nb = {
 	.notifier_call = arm_restart,
 	.priority = 128,
 };
-
 
 void __init setup_arch(char **cmdline_p)
 {

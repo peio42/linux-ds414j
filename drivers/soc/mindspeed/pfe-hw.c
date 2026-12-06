@@ -592,21 +592,6 @@ bool comcerto_pfe_hw_pools_full(struct comcerto_pfe *pfe)
 	       pfe_pool_full(pfe->cbus + BMU2, pfe_pools[1].count);
 }
 
-int comcerto_pfe_hw_wait_pools(struct comcerto_pfe *pfe)
-{
-	bool full;
-	int ret;
-
-	ret = read_poll_timeout(pfe_pool_full, full, full, 1000, 100000, false,
-				pfe->cbus + BMU1, pfe_pools[0].count);
-	if (!ret)
-		ret = read_poll_timeout(pfe_pool_full, full, full, 1000, 100000, false,
-					pfe->cbus + BMU2, pfe_pools[1].count);
-	if (ret)
-		comcerto_pfe_hw_observe_pools(pfe, false);
-	return ret ?: comcerto_pfe_hw_observe_pools(pfe, true);
-}
-
 int comcerto_pfe_hw_copy_schedulers(struct comcerto_pfe *pfe, bool enable)
 {
 	u32 mask = GENMASK(9, 0);
