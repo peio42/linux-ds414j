@@ -425,7 +425,7 @@ static void handoff_preserve_mac(u32 fdt_addr)
 
 void ds414j_pfe_handoff(u32 fdt);
 
-static void drain_drain(struct handoff_snapshot *sample);
+static void handoff_drain_rx(struct handoff_snapshot *sample);
 
 void ds414j_pfe_handoff(u32 fdt)
 {
@@ -468,7 +468,7 @@ void ds414j_pfe_handoff(u32 fdt)
 
 	handoff_change("GEM0 RX", &b2[0]);
 	handoff_wait(TIMER_HZ);
-	drain_drain(&sample);
+	handoff_drain_rx(&sample);
 	handoff_check_idle();
 	handoff_sample(&sample);
 	handoff_wait(TIMER_HZ);
@@ -935,7 +935,7 @@ static void drain_run(struct drain_state *s, struct handoff_snapshot *base)
 	}
 }
 
-static void drain_drain(struct handoff_snapshot *sample)
+static void handoff_drain_rx(struct handoff_snapshot *sample)
 {
 	struct drain_state s = {};
 	unsigned int i;
