@@ -439,6 +439,19 @@ __ca9_errata:
 	isb
 	ca9_diag mrc,, DS414J_A9_VERIFY_UNDEF
 	str	r0, [r7, #DS414J_A9_AFTER]
+#ifdef CONFIG_COMCERTO_DS414J_NO742231
+	/* Never clear inherited diagnostic bits to create the contrast. */
+	ldr	r10, [r7, #DS414J_A9_BEFORE]
+	tst	r10, #DS414J_A9_742231
+	tsteq	r0, #DS414J_A9_742231
+	movne	ip, #DS414J_A9_CONTRAST
+	bne	.Ldiag_restore
+	eor	r10, r10, r0
+	movw	ip, #DS414J_A9_REQUIRED
+	bics	r10, r10, ip
+	movne	ip, #DS414J_A9_CONTRAST
+	bne	.Ldiag_restore
+#endif
 	movw	r10, #DS414J_A9_REQUIRED
 	and	r0, r0, r10
 	cmp	r0, r10

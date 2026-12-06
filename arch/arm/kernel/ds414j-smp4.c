@@ -49,7 +49,7 @@ extern struct ds414j_a9_record ds414j_a9_records[2];
 static bool ds414j_a9_report(unsigned int cpu, bool remote)
 {
 	const struct ds414j_a9_record *record = &ds414j_a9_records[cpu];
-	u32 status, after;
+	u32 status, before, after;
 	bool valid;
 
 	/*
@@ -63,14 +63,19 @@ static bool ds414j_a9_report(unsigned int cpu, bool remote)
 	}
 	status = READ_ONCE(record->status);
 	dsb(sy);
+	before = READ_ONCE(record->before);
 	after = READ_ONCE(record->after);
 	valid = status == DS414J_A9_PASS &&
 		(after & DS414J_A9_REQUIRED) == DS414J_A9_REQUIRED &&
 		READ_ONCE(record->midr) == 0x412fc091 &&
 		(READ_ONCE(record->mpidr) & MPIDR_HWID_BITMASK) == 0x900 + cpu;
+#ifdef CONFIG_COMCERTO_DS414J_NO742231
+	valid = valid && !((before | after) & DS414J_A9_742231) &&
+		!((before ^ after) & ~DS414J_A9_REQUIRED);
+#endif
 	pr_info("SMP5 A9 errata cpu=%u %s status=%u MIDR=%08x MPIDR=%08x before=%08x after=%08x mask=%08x fault_pc=%08x\n",
 		cpu, valid ? "PASS" : "FAIL", status, READ_ONCE(record->midr),
-		READ_ONCE(record->mpidr), READ_ONCE(record->before), after,
+		READ_ONCE(record->mpidr), before, after,
 		DS414J_A9_REQUIRED, READ_ONCE(record->fault_pc));
 	return valid;
 }
