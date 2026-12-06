@@ -570,8 +570,9 @@ static __always_inline void rx_publish(u32 bd, u32 start, u32 *published,
 }
 
 #define DRAIN_BMU1_FULL		256
-#define DRAIN_POLL_BUDGET		(5 * TIMER_HZ)
+#define DRAIN_POLL_BUDGET	(5 * TIMER_HZ)
 #define DRAIN_CREDIT_BUDGET	(TIMER_HZ / 100)
+#define DRAIN_MAX_CREDITS	512
 #define DRAIN_STAGNANT_CREDITS	16
 #define BD_WORDS		(BD_BYTES / sizeof(u32))
 
@@ -866,7 +867,7 @@ static void drain_recycle(struct drain_state *s, struct handoff_snapshot *base)
 	if (s->pending || s->bmu2 == LEGACY_BMU2_FULL || !drain_can_publish(s) ||
 	    (s->crossable & bit) || (old[0] & BD_OWN))
 		return;
-	if (s->published == H2C_MAX_CREDITS) {
+	if (s->published == DRAIN_MAX_CREDITS) {
 		s->stop = DRAIN_PUBLICATION_LIMIT;
 		return;
 	}
