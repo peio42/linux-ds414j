@@ -636,7 +636,7 @@ static int pfe_net_drain_pools(struct pfe_net *port)
 		if (ret)
 			return ret;
 		if (comcerto_pfe_hw_pools_full(port->pfe) &&
-		    !port->rx_fragment && !comcerto_pfe_hif_rx_ready(port->pfe)))
+		    !port->rx_fragment && !comcerto_pfe_hif_rx_ready(port->pfe))
 			return 0;
 		usleep_range(1000, 2000);
 	} while (time_before(jiffies, deadline));
