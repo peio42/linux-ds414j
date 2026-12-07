@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/phy/synology,ds414j-phy0-qualification.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Synology DS414j standalone PHY0 qualification consumer
+
+maintainers:
+  - peio <44747977+peio42@users.noreply.github.com>
+
+description:
+  Downstream experimental consumer that exercises the SerDes0 PHY in PCIe
+  mode while the PCIe controller is held in reset.
+
+properties:
+  compatible:
+    const: synology,ds414j-phy0-qualification
+
+  phys:
+    maxItems: 1
+
+required:
+  - compatible
+  - phys
+
+additionalProperties: false

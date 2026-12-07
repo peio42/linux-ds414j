@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/reset/mindspeed,comcerto2000-serdes-reset.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Mindspeed Comcerto 2000 SerDes reset
+
+maintainers:
+  - peio <44747977+peio42@users.noreply.github.com>
+
+description:
+  The SerDes reset register is part of the shared clock/reset syscon.
+  This provider exposes the SerDes0 line, independently of PCIe core reset.
+
+properties:
+  compatible:
+    const: mindspeed,comcerto2000-serdes-reset
+
+  '#reset-cells':
+    const: 1
+    description: Reset index, with index 0 identifying SerDes0.
+
+  mindspeed,clk-rst:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: Clock and reset syscon containing the SerDes reset register.
+
+required:
+  - compatible
+  - '#reset-cells'
+  - mindspeed,clk-rst
+
+additionalProperties: false

@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/phy/mindspeed,comcerto2000-snowbush-phy0.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Mindspeed Comcerto 2000 Snowbush SerDes0 PHY
+
+maintainers:
+  - peio <44747977+peio42@users.noreply.github.com>
+
+properties:
+  compatible:
+    const: mindspeed,comcerto2000-snowbush-phy0
+
+  reg:
+    items:
+      - description: SerDes0 analog register slice.
+      - description: SerDes0 wrapper status and control window.
+
+  reg-names:
+    items:
+      - const: analog
+      - const: control
+
+  '#phy-cells':
+    const: 0
+
+  mindspeed,clk-rst:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: Clock/reset syscon for the inherited AXI and PCIe reset state.
+
+  mindspeed,straps:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: System controller containing the strap state and device ID.
+
+  resets:
+    maxItems: 1
+    description: SerDes0 reset line.
+
+required:
+  - compatible
+  - reg
+  - reg-names
+  - '#phy-cells'
+  - mindspeed,clk-rst
+  - mindspeed,straps
+  - resets
+
+additionalProperties: false
