@@ -5,6 +5,16 @@
 
 menu "PHY Subsystem"
 
+config PHY_COMCERTO2000_SNOWBUSH
+	bool "Mindspeed Comcerto 2000 Snowbush PHY0"
+	depends on RESET_COMCERTO2000_SERDES && REGMAP_MMIO
+	select GENERIC_PHY
+	help
+	  Support SerDes0 in PCIe mode on the Synology DS414j RevA1 profile.
+	  Program the internal 48 MHz analog settings and the SerDes0
+	  wrapper using Generic PHY, with the controller held in reset.
+	  A separate PHY consumer controls the power lifecycle.
+
 config PHY_COMMON_PROPS
 	bool "PHY common properties" if KUNIT_ALL_TESTS
 	help
