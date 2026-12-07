@@ -73,6 +73,15 @@ config RESET_BRCMSTB_RESCAL
 	  This enables the RESCAL reset controller for SATA, PCIe0, or PCIe1 on
 	  BCM7216 or the BCM2712.
 
+config RESET_COMCERTO2000_SERDES
+	bool "Mindspeed Comcerto 2000 SerDes reset"
+	depends on ARCH_COMCERTO && OF && MFD_SYSCON
+	help
+	  Provide the SerDes0 reset using the shared clock/reset syscon.
+	  The reset controller owns one active-high reset line. The PCIe
+	  core, AXI domain and the other SerDes reset lines are outside
+	  its scope.
+
 config RESET_EIC7700
 	bool "Reset controller driver for ESWIN SoCs"
 	depends on ARCH_ESWIN || COMPILE_TEST
