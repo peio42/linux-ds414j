@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+#include "comcerto2000-ds414j.dts"
+
+&{/} {
+	strap_regs: syscon@90470000 {
+		compatible = "mindspeed,comcerto2000-straps", "syscon";
+		reg = <0x90470000 0x54>;
+	};
+
+	serdes_reset: reset-controller {
+		compatible = "mindspeed,comcerto2000-serdes-reset";
+		#reset-cells = <1>;
+		mindspeed,clk-rst = <&clkrst>;
+	};
+
+	snowbush0: phy@90590000 {
+		compatible = "mindspeed,comcerto2000-snowbush-phy0";
+		reg = <0x90590000 0x4000>, <0x9041002c 0x10>;
+		reg-names = "analog", "control";
+		#phy-cells = <0>;
+		mindspeed,clk-rst = <&clkrst>;
+		mindspeed,straps = <&strap_regs>;
+		resets = <&serdes_reset 0>;
+	};
+
+	phy0-qualification {
+		compatible = "synology,ds414j-phy0-qualification";
+		phys = <&snowbush0>;
+	};
+};

@@ -15,6 +15,15 @@ config PHY_COMCERTO2000_SNOWBUSH
 	  wrapper using Generic PHY, with the controller held in reset.
 	  A separate PHY consumer controls the power lifecycle.
 
+config SYNOLOGY_DS414J_PHY0_QUALIFICATION
+	bool "Synology DS414j standalone PHY0 qualification"
+	depends on PHY_COMCERTO2000_SNOWBUSH && SYNOLOGY_DS414J_PFE_HANDOFF && !PCI
+	help
+	  Exercise the PHY from a dedicated experimental device tree.
+	  Start the PHY once during platform probe and stop it during
+	  orderly shutdown. This profile leaves the PCIe controller
+	  in reset and is only intended for hardware qualification.
+
 config PHY_COMMON_PROPS
 	bool "PHY common properties" if KUNIT_ALL_TESTS
 	help
