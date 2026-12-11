@@ -10,6 +10,7 @@
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
 #include <linux/reset.h>
+#include <linux/sched.h>
 
 #define CORE_RESET 0x08
 #define SERDES_RESET 0x04
@@ -125,12 +126,19 @@ static int no_defer(int ret)
 	return ret == -EPROBE_DEFER ? -ENODEV : ret;
 }
 
+/* Only the task registering this driver may enter the single local probe. */
+static struct task_struct *probe_task;
+
 static int c2k_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
 	struct c2k_pcie *p;
 	int ret, back;
 
+	if (cmpxchg(&probe_task, current, NULL) != current) {
+		dev_err(dev, "probe refused outside synchronous registration\n");
+		return -ENODEV;
+	}
 	if (!of_machine_is_compatible("synology,ds414j")) return -ENODEV;
 	p = devm_kzalloc(dev, sizeof(*p), GFP_KERNEL);
 	if (!p) return -ENOMEM;
@@ -202,8 +210,24 @@ static const struct of_device_id c2k_of_match[] = {
 static struct platform_driver c2k_driver = {
 	.probe = c2k_probe, .remove = c2k_remove, .shutdown = c2k_shutdown,
 	.driver = { .name = "comcerto2000-pcie", .of_match_table = c2k_of_match,
+		    .probe_type = PROBE_FORCE_SYNCHRONOUS,
 		    .suppress_bind_attrs = true },
 };
-module_platform_driver(c2k_driver);
+static int __init c2k_init(void)
+{
+	int ret;
+
+	WRITE_ONCE(probe_task, current);
+	ret = platform_driver_register(&c2k_driver);
+	WRITE_ONCE(probe_task, NULL);
+	return ret;
+}
+module_init(c2k_init);
+
+static void __exit c2k_exit(void)
+{
+	platform_driver_unregister(&c2k_driver);
+}
+module_exit(c2k_exit);
 MODULE_LICENSE("GPL");
 MODULE_DESCRIPTION("Comcerto 2000 PCIe0 local identification");
