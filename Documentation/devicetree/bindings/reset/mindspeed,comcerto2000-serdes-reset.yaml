@@ -11,7 +11,7 @@ maintainers:
 
 description:
   The SerDes reset register is part of the shared clock/reset syscon.
-  This provider exposes the SerDes0 line, independently of PCIe core reset.
+  This provider exposes SerDes0 and the paired PCIe0 POWER/REGS reset.
 
 properties:
   compatible:
@@ -19,7 +19,7 @@ properties:
 
   '#reset-cells':
     const: 1
-    description: Reset index, with index 0 identifying SerDes0.
+    description: Reset index, 0 identifying SerDes0 and 1 the PCIe0 POWER/REGS pair.
 
   mindspeed,clk-rst:
     $ref: /schemas/types.yaml#/definitions/phandle

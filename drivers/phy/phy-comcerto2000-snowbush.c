@@ -158,8 +158,10 @@ static int snowbush_stop(struct snowbush *sb)
 			return reset;
 		return status < 0 ? status : (verify ?: -EIO);
 	}
-	if (wrapper)
-		dev_warn(sb->dev, "SerDes0 reset verified, wrapper stop unverified: %d\n", wrapper);
+	if (wrapper) {
+		dev_err(sb->dev, "HOLD: SerDes0 reset verified, wrapper stop unverified: %d\n", wrapper);
+		return wrapper;
+	}
 	else
 		dev_info(sb->dev, "SerDes0 stopped: lane/CMU held, SerDes0 and PCIe0 reset verified\n");
 
@@ -248,7 +250,11 @@ static int snowbush_power_on(struct phy *phy)
 	ret = snowbush_start(sb);
 	if (ret) {
 		dev_err(sb->dev, "PHY0 start failed: %d, rolling back\n", ret);
-		snowbush_stop(sb);
+		if (snowbush_stop(sb)) {
+			dev_err(sb->dev, "HOLD: rollback unverified, primary=%d\n", ret);
+			return -EUCLEAN;
+		}
+		dev_info(sb->dev, "rollback confirmed, primary=%d\n", ret);
 	}
 
 	return ret;
