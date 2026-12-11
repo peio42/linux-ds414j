@@ -11,7 +11,7 @@
 		reg = <0x90460000 0x108>;
 	};
 
-	pcie@98000000 {
+	pcie-controller@98000000 {
 		compatible = "mindspeed,comcerto2000-pcie";
 		reg = <0x98000000 0x1000>;
 		reg-names = "dbi";
