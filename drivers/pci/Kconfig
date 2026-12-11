@@ -278,3 +278,10 @@ source "drivers/pci/switch/Kconfig"
 source "drivers/pci/pwrctrl/Kconfig"
 
 endif # PCI
+
+config PCIE_COMCERTO2000
+	tristate "Comcerto 2000 PCIe local controller"
+	depends on ARCH_COMCERTO && OF && MFD_SYSCON
+	depends on PHY_COMCERTO2000_SNOWBUSH && RESET_COMCERTO2000_SERDES
+	help
+	  Local PCIe0 identification with no host bridge or PCI bus registration.

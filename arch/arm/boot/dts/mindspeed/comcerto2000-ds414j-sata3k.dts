@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+#include "comcerto2000-ds414j-sata3b.dts"
+
+&{/phy0-qualification} {
+	status = "disabled";
+};
+
+&{/} {
+	pcie_app: syscon@90460000 {
+		compatible = "mindspeed,comcerto2000-pcie-app", "syscon";
+		reg = <0x90460000 0x108>;
+	};
+
+	pcie@98000000 {
+		compatible = "mindspeed,comcerto2000-pcie";
+		reg = <0x98000000 0x1000>;
+		reg-names = "dbi";
+		mindspeed,pcie-app = <&pcie_app>;
+		mindspeed,clk-rst = <&clkrst>;
+		resets = <&serdes_reset 1>;
+		reset-names = "core";
+		phys = <&snowbush0>;
+		phy-names = "pcie";
+	};
+};

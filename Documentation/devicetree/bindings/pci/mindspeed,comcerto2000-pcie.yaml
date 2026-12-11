@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/pci/mindspeed,comcerto2000-pcie.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+title: Mindspeed Comcerto 2000 PCIe local controller
+maintainers:
+  - peio <44747977+peio42@users.noreply.github.com>
+properties:
+  compatible:
+    const: mindspeed,comcerto2000-pcie
+  reg:
+    maxItems: 1
+  reg-names:
+    const: dbi
+  mindspeed,pcie-app:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: PCIe application register syscon.
+  mindspeed,clk-rst:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: Shared clock and reset syscon.
+  resets:
+    maxItems: 1
+  reset-names:
+    const: core
+  phys:
+    maxItems: 1
+  phy-names:
+    const: pcie
+required:
+  - compatible
+  - reg
+  - reg-names
+  - mindspeed,pcie-app
+  - mindspeed,clk-rst
+  - resets
+  - reset-names
+  - phys
+  - phy-names
+additionalProperties: false
