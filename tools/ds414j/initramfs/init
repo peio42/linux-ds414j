@@ -11,6 +11,11 @@ export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 
 /bin/busybox hostname syno-rebirth
 
+# Optional development profile; absent from the standard initramfs.
+if [ -x /usr/sbin/devenv-start ]; then
+    /usr/sbin/devenv-start </dev/null >/dev/console 2>&1 &
+fi
+
 if [ -x /bin/sr6-console ]; then
     exec /bin/sr6-console
 fi

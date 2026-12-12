@@ -1,0 +1,38 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Development RAMFS only: never delay the UART shell.
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+umask 077
+for arg in $(cat /proc/cmdline); do
+    [ "$arg" != devenv=off ] || { echo 'DEVENV disabled'; exit 0; }
+done
+mkdir -p /run /dev/pts
+if ! grep -Fq ' /dev/pts devpts ' /proc/mounts; then
+    mount -t devpts devpts /dev/pts || echo 'DEVENV devpts unavailable'
+fi
+if [ ! -s /etc/dropbear/devenv_host_ed25519 ] || [ ! -s /root/.ssh/authorized_keys ]; then
+    echo 'DEVENV SSH unavailable: identity or authorized key missing'
+else
+    /usr/sbin/dropbear -F -E -s -g -j -k -p 22 \
+        -P /run/devenv-dropbear.pid -r /etc/dropbear/devenv_host_ed25519 &
+    echo "$!" > /run/devenv-dropbear-launch.pid
+    sleep 1
+    if kill -0 "$(cat /run/devenv-dropbear-launch.pid)" 2>/dev/null && \
+       /usr/bin/ss -ltn | grep -Eq '[:.]22[[:space:]]'; then
+        echo 'DEVENV SSH listening port=22 key-only'
+    else
+        echo 'DEVENV SSH unavailable: listener not confirmed'
+    fi
+fi
+n=0
+while [ ! -d /sys/class/net/eth0 ] && [ "$n" -lt 30 ]; do
+    sleep 1
+    n=$((n + 1))
+done
+if [ ! -d /sys/class/net/eth0 ] || ! /usr/bin/ip link set dev eth0 up; then
+    echo 'DEVENV DHCP unavailable: eth0 not ready'
+    exit 1
+fi
+echo 'DEVENV DHCP starting on eth0; UART remains available'
+exec /bin/busybox udhcpc -f -i eth0 -s /usr/sbin/devenv-dhcp \
+    -p /run/devenv-udhcpc.pid -t 3 -T 3 -A 20

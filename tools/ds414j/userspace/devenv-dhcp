@@ -1,0 +1,47 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# BusyBox udhcpc supplies the subnet as a dotted mask, not a CIDR prefix.
+set -efu
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+[ "${interface:-}" = eth0 ] || exit 1
+ipcmd=/usr/bin/ip
+state=/run/devenv-udhcpc.addr
+case "$1" in
+    deconfig|leasefail|nak)
+        if [ -s "$state" ]; then
+            "$ipcmd" -4 address del "$(cat "$state")" dev eth0 || :
+            rm -f "$state"
+        fi
+        "$ipcmd" -4 route flush dev eth0 proto dhcp
+        echo 'DEVENV DHCP no lease' > /dev/console
+        ;;
+    bound|renew)
+        mask=${subnet:-255.255.255.255}
+        parsed=$(/bin/busybox ipcalc -p "$ip" "$mask")
+        case "$parsed" in PREFIX=*) prefix=${parsed#PREFIX=} ;; *) exit 1 ;; esac
+        case "$prefix" in ''|*[!0-9]*) exit 1 ;; esac
+        [ "$prefix" -le 32 ] || exit 1
+        address="$ip/$prefix"
+        "$ipcmd" -4 address replace "$address" dev eth0
+        if [ -s "$state" ] && [ "$(cat "$state")" != "$address" ]; then
+            "$ipcmd" -4 address del "$(cat "$state")" dev eth0 || :
+        fi
+        printf '%s\n' "$address" > "$state"
+        "$ipcmd" -4 route flush dev eth0 proto dhcp
+        for gateway in ${router:-}; do
+            "$ipcmd" -4 route replace default via "$gateway" dev eth0 proto dhcp metric 100
+            break
+        done
+        if [ -n "${dns:-}" ]; then
+            : > /etc/resolv.conf
+            for server in $dns; do printf 'nameserver %s\n' "$server" >> /etc/resolv.conf; done
+        fi
+        if [ -s /run/devenv-dropbear-launch.pid ] && \
+           kill -0 "$(cat /run/devenv-dropbear-launch.pid)" 2>/dev/null && \
+           /usr/bin/ss -ltn | grep -Eq '[:.]22[[:space:]]'; then
+            echo "DEVENV DHCP $1 eth0=$address SSH=LISTEN port=22 key-only" > /dev/console
+        else
+            echo "DEVENV DHCP $1 eth0=$address SSH=UNCONFIRMED" > /dev/console
+        fi
+        ;;
+esac
